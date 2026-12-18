@@ -1,7 +1,7 @@
 package app
 
 // AppVersion is the current semantic version reported by the CLI and /api/status.
-const AppVersion = "0.1.0"
+const AppVersion = "0.2.0"
 
 // Status is the JSON contract returned by GET /api/status and all mutating POST endpoints.
 type Status struct {

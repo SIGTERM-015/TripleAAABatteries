@@ -92,12 +92,11 @@ internal/steam/             Steam detection & parsing (shared): root discovery, 
                             appmanifest names, localconfig family group (best-effort), running check
 internal/engine/engine.go   Engine interface + shared helpers
 internal/engine/slssteam.go Linux engine
-internal/engine/ost.go      Windows engine
+internal/engine/ost_*.go    Windows engine (ost_common.go shared, ost_windows.go / ost_other.go)
 internal/engine/freeze.go   steam.cfg read/write + downgrade helpers (shared + per-OS)
 internal/server/server.go   HTTP server + JSON API handlers
-web/index.html              embedded UI (go:embed in internal/server)
-web/style.css
-web/app.js
+internal/server/web/index.html  embedded UI (go:embed in internal/server; CSS inline)
+internal/server/web/app.js
 ```
 
 All platform-specific code must compile on both GOOS (use `runtime.GOOS` checks or `*_linux.go` /
@@ -110,7 +109,7 @@ Keep functions small and testable; no dead code.
 ```json
 {
   "platform": "linux",
-  "appVersion": "0.1.0",
+  "appVersion": "0.2.0",
   "steam": {
     "found": true, "root": "/home/u/.local/share/Steam", "build": "1797451042",
     "running": false, "engineLoaded": false
@@ -157,8 +156,8 @@ or engine dir.
 
 ## UI (web/)
 
-Single page, Spanish, no build step, no external JS/CSS libraries (fonts via system stack or one
-Google Fonts link with graceful fallback). Visual direction: warm dark, confident, big toggle per
+Single page, Spanish, no build step, no external JS/CSS libraries (Monaspace fonts from jsDelivr with a
+monospace fallback). Visual direction: warm dark, confident, big toggle per
 game, clear "Todo listo / Falta un paso" hero state, one primary action button ("Reiniciar Steam con
 TripleAAABatteries"). Show Steam build + engine version + compatibility pill; games list with toggles; freeze
 toggle; "Restaurar Steam" (uninstall); logs drawer.

@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const userAgent = "TripleAAABatteries/0.1.0"
+const userAgent = "TripleAAABatteries/0.2.0"
 
 // Engine abstracts the platform-specific family-share companion library.
 type Engine interface {

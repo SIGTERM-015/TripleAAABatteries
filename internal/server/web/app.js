@@ -1,156 +1,376 @@
 "use strict";
 
-const POLL_MS = 5000;
-const SVG_NS = "http://www.w3.org/2000/svg";
+/* TripleAAABatteries — escritorio retro para Steam Family.
+   Habla con el backend Go: GET /api/status, GET /api/logs y POST en /api/*.
+   Toda la interfaz se repinta desde el último Status; el foco y el texto del
+   filtro / AppID se conservan entre repintados. */
 
-const BUSY_LABELS = {
+const POLL_MS = 5000;
+const LOG_REFRESH_MS = 2500;
+const CONFIRM_RESTORE_MS = 6000;
+
+const BUSY = {
   install: "Instalando…",
-  apply: "Aplicando…",
+  update: "Actualizando motor…",
   restart: "Reiniciando Steam…",
   downgrade: "Cambiando versión…",
-  uninstall: "Restaurando…",
-  play: "Abriendo…",
+  play: "Abriendo juego…",
+  apply: "Aplicando…",
+  uninstall: "Restaurando Steam…",
   add: "Añadiendo…",
+  freeze: "Aplicando…",
 };
+
+const WINS = [
+  { id: "main", label: "estado", glyph: "[⚡]", title: "triple<b>AAA</b>batteries.exe" },
+  { id: "games", label: "juegos", glyph: "{▶}", title: "juegos — biblioteca familiar" },
+  { id: "env", label: "entorno", glyph: ":: ", title: "entorno — sysinfo" },
+  { id: "set", label: "ajustes", glyph: "[≡]", title: "ajustes — panel de control" },
+  { id: "log", label: "registro", glyph: ">_ ", title: "registro — tail -f motor.log" },
+];
+
+const BAT =
+  '<svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor">' +
+  '<rect x=".5" y="3.5" width="4" height="10"/><rect x="6" y="3.5" width="4" height="10"/><rect x="11.5" y="3.5" width="4" height="10"/>' +
+  '<path d="M1.5 1.5h2M7 1.5h2M12.5 1.5h2"/><path d="M1.5 9h2M7 7h2M12.5 5h2" stroke-width="3"/></svg>';
 
 const state = {
   status: null,
   loadError: null,
-  busyGlobal: null,
-  busyFreeze: false,
-  busyGames: new Set(),
-  busyPlay: new Set(),
-  filterQuery: "",
-  confirmUninstall: false,
-  logsOpen: false,
-  statusEpoch: 0,
-  pollTimer: null,
-  pollInFlight: false,
+  busy: null, // { kind, appid } — una acción global en curso
+  busyGames: new Set(), // appids con toggle en vuelo
+  filter: "",
+  addValue: "",
+  confirmRestore: false,
+  logOpen: false,
+  logLines: [],
+  logError: null,
 };
 
+let open = { main: true, games: true, env: true, set: true };
+let menuOpen = false;
+let restoreTimer = null;
+let pollTimer = null;
+let logTimer = null;
+let pollInFlight = false;
+let statusEpoch = 0;
+
 const $ = (id) => document.getElementById(id);
+const h = (v) =>
+  String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function el(tag, attrs, ...children) {
-  const node = document.createElement(tag);
-  if (attrs) {
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === "class") node.className = v;
-      else if (k === "text") node.textContent = v;
-      else node.setAttribute(k, v);
-    }
-  }
-  node.append(...children);
-  return node;
+/* ---------- helpers sobre Status ---------- */
+
+const engineName = () => (state.status && state.status.engine && state.status.engine.name) || "el motor";
+const enabledGames = () => ((state.status && state.status.games) || []).filter((g) => g.enabled);
+const gameName = (g) => g.name || `App ${g.appid}`;
+const countText = (n) => (n === 1 ? "1 juego activado" : `${n} juegos activados`);
+
+function isBusy(kind, appid) {
+  return Boolean(state.busy) && state.busy.kind === kind && (appid == null || state.busy.appid === appid);
+}
+const anyBusy = () => Boolean(state.busy);
+const btnLabel = (kind, label, appid) => (isBusy(kind, appid) ? BUSY[kind] || label : label);
+const bar = (kind, appid) => (isBusy(kind, appid) ? '<span class="bar" aria-hidden="true"></span>' : "");
+
+function showFilter() {
+  return Boolean(state.status) && state.status.games.length > 6;
 }
 
-function svgEl(tag, attrs, ...children) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
-  node.append(...children);
-  return node;
+function visibleGames() {
+  const games = (state.status && state.status.games) || [];
+  const q = state.filter.trim().toLocaleLowerCase("es");
+  if (!showFilter() || !q) return games.slice();
+  return games.filter((g) => gameName(g).toLocaleLowerCase("es").includes(q) || String(g.appid).includes(q));
 }
 
-function setBtn(id, visible, disabled, label) {
-  const btn = $(id);
-  btn.hidden = !visible;
-  btn.disabled = disabled;
-  btn.textContent = label;
+function compatInfo() {
+  const e = (state.status && state.status.engine) || {};
+  if (!e.installed) return { label: "Sin instalar", tone: "off", pillTone: "off" };
+  if (e.compatible === true) return { label: "Compatible", tone: "ok", pillTone: "ok" };
+  if (e.compatible === false) return { label: "No compatible", tone: "bad", pillTone: "warn" };
+  return { label: "Sin comprobar", tone: "off", pillTone: "off" };
 }
+
+function gameWord(g) {
+  if (!g.installed) return "Sin instalar";
+  return g.enabled ? "Compartido contigo" : "En tu biblioteca";
+}
+const gameTone = (g) => (!g.installed ? "off" : g.enabled ? "shared" : "own");
 
 /**
- * Derives hero header/action presentation from the backend Status snapshot.
- * Cases:
- *  a) engine not installed -> "Falta un paso" / install engine.
- *  b) engine installed & compatible === false -> downgrade Steam (secondary: update engine).
- *  c) engine installed, compatible !== false, Steam running without engine -> restart Steam.
- *  d) engine installed, compatible !== false, Steam running with engine ->
- *     "Todo listo" + play first enabled game, or prompt to pick games if none enabled.
- *  e) engine installed, compatible !== false, Steam not running -> "Listo cuando tú" / open Steam.
- * Tones: "ready" (green), "acting" (amber), "waiting" (neutral).
+ * Deriva el hero del Status del backend. Casos:
+ *  a) motor sin instalar -> "Instala el motor para empezar" / instalar.
+ *  b) motor instalado, compatible === false -> "Steam es más nuevo que el motor" / bajar Steam
+ *     (secundaria: actualizar motor).
+ *  c) instalado, compatible !== false, Steam abierto sin motor -> reiniciar Steam con motor.
+ *  d) listo con Steam abierto y motor cargado -> jugar al primer juego activado, o elegir juegos.
+ *  e) listo con Steam cerrado -> abrir Steam con TripleAAABatteries.
+ * Tonos: "ok" (verde), "act" (ámbar), "wait" (neutro).
  */
-function deriveHero(status) {
-  const steam = (status && status.steam) || {};
-  const engine = (status && status.engine) || {};
-  const games = Array.isArray(status && status.games) ? status.games : [];
-  const engineName = engine.name || "el motor";
+function deriveHero(s) {
+  const steam = (s && s.steam) || {};
+  const engine = (s && s.engine) || {};
+  const games = Array.isArray(s && s.games) ? s.games : [];
+  const name = engine.name || "el motor";
   const enabled = games.filter((g) => g.enabled);
-  const countText = enabled.length === 1 ? "1 juego activado" : `${enabled.length} juegos activados`;
+  const n = enabled.length;
 
   if (!engine.installed) {
     return {
-      pill: "Falta un paso",
-      tone: "acting",
-      headline: "Instala el motor para empezar",
-      sub: `Descargaremos ${engineName} y dejaremos la configuración preparada sin tocar tus juegos.`,
-      action: { label: "Instalar motor", kind: "install" },
-      secondaryAction: null,
+      key: "a", tone: "act", pill: "Falta el motor", headline: "Instala el motor para empezar",
+      sub: `Descargamos ${name} y dejamos la configuración lista. Tus juegos y partidas guardadas no se tocan.`,
+      action: { kind: "install", label: "Instalar motor" }, secondary: null, step: 0,
     };
   }
-
   if (engine.compatible === false) {
     return {
-      pill: "Falta un paso",
-      tone: "acting",
-      headline: "Steam es más nuevo que el motor",
-      sub: `Esta versión de Steam aún no es compatible con ${engineName}. Cambia a la versión compatible o prueba a actualizar el motor.`,
-      action: { label: "Cambiar a la versión compatible", kind: "downgrade" },
-      secondaryAction: { label: "Actualizar motor", kind: "install" },
+      key: "b", tone: "act", pill: "Steam no compatible", headline: "Steam es más nuevo que el motor",
+      sub: `Steam se actualizó a la build ${steam.build || "más reciente"} y ${name} aún no la soporta. Vuelve a la versión compatible o prueba a actualizar el motor.`,
+      action: { kind: "downgrade", label: "Cambiar a la versión compatible" },
+      secondary: { kind: "install", label: "Actualizar motor" }, step: 1,
     };
   }
-
   if (steam.running && !steam.engineLoaded) {
     return {
-      pill: "Steam abierto sin TripleAAABatteries",
-      tone: "acting",
-      headline: "Reinicia Steam con TripleAAABatteries",
-      sub: "Steam está abierto en modo normal. Reinícialo desde aquí para activar el juego simultáneo.",
-      action: { label: "Reiniciar Steam con TripleAAABatteries", kind: "restart" },
-      secondaryAction: null,
+      key: "c", tone: "act", pill: "Steam sin motor", headline: "Reinicia Steam con TripleAAABatteries",
+      sub: "Steam está abierto en modo normal. Reinícialo desde aquí para que la familia pueda jugar a la vez.",
+      action: { kind: "restart", label: "Reiniciar Steam con TripleAAABatteries" }, secondary: null, step: 2,
     };
   }
-
   if (steam.running && steam.engineLoaded) {
-    const first = enabled[0];
-    if (first) {
+    if (n) {
       return {
-        pill: "Todo listo",
-        tone: "ready",
-        headline: "Tu familia juega a la vez",
-        sub: `${engineName} está activo en Steam con ${countText}.`,
-        action: { label: `Jugar a ${first.name || `App ${first.appid}`}`, kind: "play", appid: first.appid },
-        secondaryAction: { label: "Reiniciar Steam con TripleAAABatteries", kind: "restart" },
+        key: "d", tone: "ok", pill: "Todo listo", headline: "Tu familia juega a la vez",
+        sub: `${name} está activo en Steam con ${countText(n)}. Nadie tiene que esperar turno.`,
+        action: { kind: "play", label: `Jugar a ${gameName(enabled[0])}`, appid: enabled[0].appid },
+        secondary: null, step: 4,
       };
     }
     return {
-      pill: "Falta un paso",
-      tone: "waiting",
-      headline: "Elige qué juegos compartes",
-      sub: `${engineName} ya está activo en Steam. Activa abajo los juegos prestados que quieras jugar a la vez.`,
-      action: { label: "Elegir juegos", kind: "focus-games" },
-      secondaryAction: { label: "Reiniciar Steam con TripleAAABatteries", kind: "restart" },
+      key: "d0", tone: "wait", pill: "Elige juegos", headline: "Elige qué juegos compartes",
+      sub: `${name} ya está activo. Enciende abajo los juegos que la familia comparte contigo.`,
+      action: { kind: "focus-games", label: "Elegir juegos" }, secondary: null, step: 3,
     };
   }
-
   return {
-    pill: "Listo cuando tú",
-    tone: "waiting",
-    headline: "Abre Steam con TripleAAABatteries",
-    sub: enabled.length > 0
-      ? `Tienes ${countText}. Abre Steam desde aquí para entrar.`
-      : "El motor está preparado. Abre Steam desde aquí y activa los juegos compartidos que quieras usar.",
-    action: { label: "Abrir Steam con TripleAAABatteries", kind: "restart" },
-    secondaryAction: null,
+    key: "e", tone: "wait", pill: "Listo cuando tú", headline: "Abre Steam con TripleAAABatteries",
+    sub: n ? `Tienes ${countText(n)}. Abre Steam desde aquí y la familia podrá jugar a la vez.`
+         : "El motor está preparado. Abre Steam desde aquí y elige qué juegos compartes.",
+    action: { kind: "restart", label: "Abrir Steam con TripleAAABatteries" }, secondary: null, step: n ? 4 : 3,
   };
 }
 
-async function parseJson(res, fallbackMsg) {
-  let data = null;
-  try { data = await res.json(); } catch { data = null; }
-  if (!res.ok) {
-    throw new Error((data && typeof data.error === "string" && data.error.trim()) || fallbackMsg);
-  }
-  return data;
+function cells(hero) {
+  const e = state.status.engine;
+  const st = state.status.steam;
+  return [
+    { k: "Motor instalado", on: Boolean(e.installed) },
+    { k: "Steam compatible", on: Boolean(e.installed) && e.compatible !== false },
+    { k: "Steam con motor", on: Boolean(st.running && st.engineLoaded) },
+    { k: "Juegos elegidos", on: enabledGames().length > 0, pending: hero.action.kind === "focus-games" },
+  ];
 }
+
+function envRows() {
+  const s = state.status;
+  const e = s.engine;
+  const st = s.steam;
+  const c = compatInfo();
+  const steamNote = !st.found ? "no encontrado" : st.running ? (st.engineLoaded ? "abierto · con motor" : "abierto · sin motor") : "cerrado";
+  const steamTone = !st.found ? "bad" : st.running ? (st.engineLoaded ? "ok" : "warn") : "off";
+  const engNote = !e.installed ? "sin instalar" : e.updateAvailable ? `actualizable a ${e.latestVersion || "otra versión"}` : "al día";
+  const engTone = !e.installed ? "warn" : e.updateAvailable ? "warn" : "ok";
+  return [
+    { k: "Steam", v: st.found ? st.build || "detectado" : "—", note: steamNote, tone: steamTone },
+    { k: "Motor", v: e.installed ? `${e.name}${e.version ? " " + e.version : ""}` : "Sin instalar", note: engNote, tone: engTone },
+    { k: "Compatibilidad", v: e.detail || c.label, note: c.label, tone: c.tone === "bad" ? "warn" : c.tone },
+    { k: "Juegos", v: `${enabledGames().length} activados · ${s.games.length} en total`, note: e.installed ? "en el motor" : "pendiente", tone: enabledGames().length ? "ok" : "off" },
+  ];
+}
+
+/* ---------- pintado ---------- */
+
+function win(id, body, extra = "") {
+  const w = WINS.find((x) => x.id === id);
+  const isOpen = id === "log" ? state.logOpen : Boolean(open[id]);
+  return `<section class="win${extra}" id="w-${id}" aria-label="${w.label}"${isOpen ? "" : " hidden"}>` +
+    `<div class="tb"><span class="t">${w.title}</span><span class="wc">` +
+    `<button type="button" id="min-${id}" data-min="${id}" aria-label="Minimizar ${w.label}">_</button>` +
+    `<button type="button" class="x" id="x-${id}" data-min="${id}" aria-label="Cerrar ${w.label}">×</button>` +
+    `</span></div>${body}</section>`;
+}
+
+function heroBtn(a, cls) {
+  if (!a) return "";
+  const dis = anyBusy() ? " disabled" : "";
+  return `<button type="button" id="hero-${cls}" class="btn ${cls}" data-act="${a.kind}"${a.appid != null ? ` data-appid="${a.appid}"` : ""}${dis}>` +
+    `${bar(a.kind, a.appid)}${h(btnLabel(a.kind, a.label, a.appid))}</button>`;
+}
+
+function renderMain(hero, probs) {
+  const c = cells(hero);
+  const on = c.filter((x) => x.on).length;
+  return `<div class="hero" data-tone="${hero.tone}">
+      <p class="prompt"><span>familia@steam</span>:<em>~</em>$ taaab status --${h(state.status.platform)}</p>
+      <h1>${h(hero.headline).replace("TripleAAABatteries", "Triple<wbr>AAA<wbr>Batteries")}<span class="cur" aria-hidden="true"></span></h1>
+      <p class="sub">${h(hero.sub)}</p>
+      <div class="acts">${heroBtn(hero.action, "primary")}${heroBtn(hero.secondary, "sec")}</div>
+      <div class="meter" aria-label="Puesta a punto: ${on} de 4"><span class="cells" aria-hidden="true">${c.map((x) => `<i class="${x.on ? "on" : ""}"></i>`).join("")}</span><span class="tip" aria-hidden="true"></span>${c.map((x) => `<span class="lab${x.on ? " on" : ""}">${x.on ? "■" : "□"} ${h(x.k.toLowerCase())}</span>`).join("")}</div>
+    </div>` +
+    (probs.length
+      ? `<div class="wb" style="padding-top:0" aria-label="Problemas">${probs.map((p) => `<div class="prob" role="alert"><b>[!]</b><span>${h(p)}</span></div>`).join("")}</div>`
+      : "");
+}
+
+function gameRow(g, i) {
+  const dis = anyBusy() || state.busyGames.has(g.appid) ? " disabled" : "";
+  const toggling = state.busyGames.has(g.appid);
+  return `<li class="gr${g.enabled ? " on" : ""}">
+    <span class="pid" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
+    <div style="min-width:0"><div class="nm">${h(gameName(g))}</div><div class="meta"><span>appid=${g.appid}</span><span class="w" data-t="${gameTone(g)}">${gameWord(g)}</span></div></div>
+    ${g.enabled ? `<button type="button" id="play-${g.appid}" class="btn sm sec pl" data-act="play" data-appid="${g.appid}"${anyBusy() ? " disabled" : ""}>${bar("play", g.appid)}${h(btnLabel("play", "▶ Jugar", g.appid))}</button>` : "<span></span>"}
+    <input type="checkbox" role="switch" class="sw" id="g-${g.appid}" data-game="${g.appid}" aria-label="Compartir ${h(gameName(g))}"${g.enabled ? " checked" : ""}${dis}${toggling ? ' aria-busy="true"' : ""}>
+  </li>`;
+}
+
+function renderGames() {
+  const games = state.status.games;
+  const list = visibleGames();
+  const filterHtml = showFilter()
+    ? `<div class="gtools"><input id="filter" class="in" data-filter type="search" placeholder="grep nombre o appid…" aria-label="Filtrar juegos" value="${h(state.filter)}"></div>`
+    : "";
+  let body;
+  if (games.length === 0) {
+    body = `<p class="empty"><b>0 juegos.</b> Instala en Steam algo que te preste la familia o añádelo por AppID.</p>`;
+  } else if (list.length === 0) {
+    body = `<p class="empty"><b>sin coincidencias</b> para «${h(state.filter)}».</p>`;
+  } else {
+    body = `<ul class="gl">${list.map(gameRow).join("")}</ul>`;
+  }
+  return `${filterHtml}${body}
+    <form class="add" id="add-form" data-add><label for="add-id">Añadir juego por AppID</label>` +
+    `<input id="add-id" class="in" inputmode="numeric" placeholder="1086940" autocomplete="off" value="${h(state.addValue)}" aria-label="AppID del juego">` +
+    `<button id="add-btn" class="btn sm" type="submit"${anyBusy() ? " disabled" : ""}>${bar("add")}${btnLabel("add", "Añadir")}</button></form>`;
+}
+
+function renderEnv() {
+  return `<div class="wb"><table class="kv"><tbody>${envRows().map((r) =>
+    `<tr><th scope="row">${r.k}</th><td>${h(r.v)} <span class="st" data-tone="${r.tone}">${h(r.note)}</span></td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+function renderSettings() {
+  const s = state.status;
+  const e = s.engine;
+  const freezeBusy = isBusy("freeze");
+  const engineLine = e.installed
+    ? `<code>${h(e.name)}${e.version ? " " + h(e.version) : ""}</code>${e.updateAvailable && e.latestVersion ? ` · disponible <code>${h(e.latestVersion)}</code>` : " · al día"}`
+    : `<code>${h(e.name)}</code> no instalado${e.latestVersion ? ` · disponible <code>${h(e.latestVersion)}</code>` : ""}`;
+  const engineBtns = e.installed
+    ? btn("apply", "Aplicar de nuevo", "sec") + (e.updateAvailable ? btn("install", "Actualizar motor", "sec", "update") : "")
+    : btn("install", "Instalar motor", "");
+  const confirming = state.confirmRestore && !isBusy("uninstall");
+  return `<div class="wb">
+    <div class="opt"><div class="row"><div><h3><label for="freeze">Bloquear actualizaciones de Steam</label></h3><p>Escribe <code>steam.cfg</code> para que Steam no salte a una build no soportada.</p></div>` +
+    `<input type="checkbox" role="switch" class="sw" id="freeze" data-freeze${s.freeze.enabled ? " checked" : ""}${anyBusy() ? " disabled" : ""}${freezeBusy ? ' aria-busy="true"' : ""}></div></div>
+    <div class="opt"><h3>Motor</h3><p>${engineLine}</p>${e.detail ? `<p>${h(e.detail)}</p>` : ""}<div class="bb">${engineBtns}</div></div>
+    <div class="opt"><h3>Usar Steam compatible</h3><p>Vuelve a la última build que soporta ${h(e.name)} y bloquea actualizaciones. Puede tardar unos minutos.</p>${btn("downgrade", "Cambiar a la versión compatible", "sec")}</div>
+    <div class="opt"><h3>Restaurar Steam</h3><p>${confirming ? "Se quitará el motor y Steam volverá a su estado original. ¿Confirmas?" : "Quita el motor y deja Steam como estaba. Tus juegos y partidas no se borran."}</p>
+      <div class="bb">` +
+    (confirming
+      ? `<button type="button" id="restore" class="btn sm mag armed" data-restore${anyBusy() ? " disabled" : ""}>${bar("uninstall")}${btnLabel("uninstall", "Sí, restaurar Steam")}</button>` +
+        `<button type="button" id="restore-no" class="btn sm sec" data-restore-cancel>Cancelar</button>`
+      : `<button type="button" id="restore" class="btn sm mag" data-restore${anyBusy() ? " disabled" : ""}>${bar("uninstall")}${btnLabel("uninstall", "Restaurar Steam")}</button>`) +
+    `</div></div></div>`;
+}
+
+function btn(kind, label, cls = "", busyKind = kind) {
+  return `<button type="button" class="btn sm ${cls}" data-act="${kind}"${anyBusy() ? " disabled" : ""}>${bar(busyKind)}${h(btnLabel(busyKind, label))}</button>`;
+}
+
+function logHtml() {
+  if (state.logError) return `<span class="ts">[error]</span> ${h(state.logError)}`;
+  if (!state.logLines.length) return `<span class="ts">(vacío)</span> sin entradas en el registro todavía`;
+  return state.logLines.map((l) => {
+    const m = l.match(/^(\S+) (\[[^\]]+\])?(.*)$/);
+    return m ? `<span class="ts">${h(m[1])}</span> <span class="tg">${h(m[2] || "")}</span>${h(m[3])}` : h(l);
+  }).join("\n");
+}
+
+function problemsOf(s) {
+  return Array.isArray(s.problems) ? s.problems.filter(Boolean) : [];
+}
+
+function render() {
+  const app = $("app");
+  const s = state.status;
+  if (!s) {
+    const err = state.loadError;
+    app.innerHTML = `<div class="os"><main class="desk"><div class="win splash"><p class="prompt"><span>familia@steam</span>:<em>~</em>$ taaab status</p>` +
+      `<p><b>${err ? "Sin conexión." : "Comprobando…"}</b> ${h(err || "Leyendo la instalación de Steam y el motor local.")}</p>` +
+      (err ? `<p><button type="button" id="retry" class="btn sm" data-act="retry">Reintentar</button></p>` : "") +
+      `</div></main><nav class="task" aria-label="Barra de tareas"><button type="button" class="start" id="start">${BAT}AAA</button><span class="tray"><span class="pill">Comprobando…</span></span></nav></div>`;
+    return;
+  }
+
+  const hero = deriveHero(s);
+  const hhmm = new Date().toTimeString().slice(0, 5);
+  const isOpen = (id) => (id === "log" ? state.logOpen : Boolean(open[id]));
+  app.innerHTML = `<div class="os">
+  <main class="desk">
+    <nav class="icons" aria-label="Iconos del escritorio">${WINS.map((w) =>
+      `<button type="button" class="ico" id="ico-${w.id}" data-win="${w.id}" aria-pressed="${isOpen(w.id)}"><span class="g" aria-hidden="true">${w.glyph}</span>${w.label}</button>`).join("")}</nav>
+    <div class="grid">
+      <div class="col">${win("main", renderMain(hero, problemsOf(s)))}${win("games", renderGames())}</div>
+      <div class="col">${win("env", renderEnv())}${win("set", renderSettings())}</div>
+    </div>
+    <footer class="fine"><span>Motor: SLSsteam (Linux) / OpenSteamTool (Windows) · proyecto independiente, no afiliado a Valve</span><span>v${h(s.appVersion)} · ${h(s.platform)}</span></footer>
+    ${win("log", `<pre id="log-pre">${logHtml()}</pre>`, " term")}
+  </main>
+  <nav class="task" aria-label="Barra de tareas">
+    <button type="button" class="start" id="start" aria-expanded="${menuOpen}" aria-controls="menu">${BAT}AAA</button>
+    ${WINS.map((w) => `<button type="button" class="tapp" id="t-${w.id}" data-win="${w.id}" aria-pressed="${isOpen(w.id)}"><span aria-hidden="true">${w.glyph.trim()}</span><span class="l">${w.label}</span></button>`).join("")}
+    <span class="tray"><span class="pill" id="status-pill" data-tone="${hero.tone}">${h(hero.pill)}</span><span class="clk">${hhmm}</span></span>
+  </nav>
+  <div class="menu" id="menu"${menuOpen ? "" : " hidden"}><div class="mh">${BAT} TripleAAABatteries</div>
+    <ul>${WINS.map((w) => `<li><button type="button" id="m-${w.id}" data-win="${w.id}">${w.glyph} ${w.label}</button></li>`).join("")}
+      <li><button type="button" id="m-act" data-act="${hero.action.kind}"${hero.action.appid != null ? ` data-appid="${hero.action.appid}"` : ""}${anyBusy() ? " disabled" : ""}>▶ ${h(btnLabel(hero.action.kind, hero.action.label, hero.action.appid))}</button></li></ul>
+    <div class="ft">Familia de Steam · juego simultáneo<br>no afiliado a Valve</div></div>
+  </div>`;
+  const pre = $("log-pre");
+  if (pre) pre.scrollTop = pre.scrollHeight;
+}
+
+/* Repinta conservando el foco y la posición del cursor. */
+function paint() {
+  const a = document.activeElement;
+  const id = a && a.id;
+  const sel = a && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+  render();
+  if (!id) return;
+  const n = $(id);
+  if (!n) return;
+  n.focus({ preventScroll: true });
+  if (sel && n.setSelectionRange) {
+    try { n.setSelectionRange(sel[0], sel[1]); } catch { /* input sin selección */ }
+  }
+}
+
+/* ---------- toasts ---------- */
+
+function toast(msg, kind) {
+  const t = document.createElement("div");
+  t.className = `toast ${kind || "ok"}`;
+  if (kind === "err") t.setAttribute("role", "alert");
+  t.innerHTML = `<div class="tt">${kind === "err" ? "error" : "ok"}</div><div class="tm"><button type="button" aria-label="Cerrar aviso">×</button><span class="msg"></span></div>`;
+  t.querySelector(".msg").textContent = msg;
+  t.querySelector("button").addEventListener("click", () => t.remove());
+  $("toasts").appendChild(t);
+  setTimeout(() => t.remove(), 4500);
+}
+
+/* ---------- API ---------- */
 
 async function api(path, body) {
   const headers = { Accept: "application/json" };
@@ -159,417 +379,268 @@ async function api(path, body) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
   }
-  return parseJson(await fetch(path, init), "No se ha podido completar la acción.");
+  const res = await fetch(path, init);
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok) throw new Error((data && typeof data.error === "string" && data.error.trim()) || "No se ha podido completar la acción.");
+  return data;
 }
 
 async function fetchStatus() {
-  if (state.pollInFlight) return;
-  state.pollInFlight = true;
-  const epoch = state.statusEpoch;
+  if (pollInFlight) return;
+  pollInFlight = true;
+  const epoch = statusEpoch;
   try {
     const res = await fetch("/api/status", { headers: { Accept: "application/json" } });
-    const data = await parseJson(res, "No se pudo leer el estado de TripleAAABatteries.");
-    if (epoch === state.statusEpoch) {
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) throw new Error((data && data.error) || "No se pudo leer el estado de TripleAAABatteries.");
+    if (epoch === statusEpoch) {
       state.status = data;
       state.loadError = null;
-      render();
+      paint();
     }
   } catch (err) {
     if (!state.status) {
       state.loadError = err.message || "No se puede conectar con TripleAAABatteries.";
-      render();
+      paint();
     }
   } finally {
-    state.pollInFlight = false;
+    pollInFlight = false;
   }
 }
 
 async function fetchLogs() {
-  const output = $("logs-output");
-  const refresh = $("logs-refresh");
-  refresh.disabled = true;
   try {
     const res = await fetch("/api/logs", { headers: { Accept: "application/json" } });
-    const data = await parseJson(res, "No se pudo cargar el registro.");
-    const lines = Array.isArray(data && data.lines) ? data.lines : [];
-    output.textContent = lines.length > 0 ? lines.join("\n") : "Sin entradas en el registro todavía.";
-    output.scrollTop = output.scrollHeight;
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) throw new Error((data && data.error) || "No se pudo cargar el registro.");
+    state.logError = null;
+    state.logLines = Array.isArray(data.lines) ? data.lines : [];
   } catch (err) {
-    output.textContent = err.message || "Error al cargar el registro.";
-    showToast(err.message || "No se pudo cargar el registro.", "error");
-  } finally {
-    refresh.disabled = false;
+    state.logError = err.message || "Error al cargar el registro.";
+  }
+  const pre = $("log-pre");
+  if (pre) {
+    pre.innerHTML = logHtml();
+    pre.scrollTop = pre.scrollHeight;
   }
 }
 
 async function mutate(path, body, { onOk, okToast, errToast } = {}) {
   try {
     const fresh = await api(path, body);
-    state.statusEpoch += 1;
+    statusEpoch += 1;
     state.status = fresh;
     state.loadError = null;
     if (onOk) onOk(fresh);
-    if (okToast) showToast(okToast, "ok");
-    if (state.logsOpen) fetchLogs();
+    if (okToast) toast(okToast, "ok");
+    if (state.logOpen) fetchLogs();
+    return true;
   } catch (err) {
-    showToast(err.message || errToast || "No se ha podido completar la acción.", "error");
+    toast(err.message || errToast || "No se ha podido completar la acción.", "err");
+    return false;
   }
 }
 
-async function runGlobalAction(kind, path, body, okToast) {
-  if (state.busyGlobal) return;
-  state.busyGlobal = kind;
-  render();
-  await mutate(path, body, { okToast });
-  if (kind === "uninstall") state.confirmUninstall = false;
-  state.busyGlobal = null;
-  render();
+/* ---------- acciones ---------- */
+
+async function globalAction(kind, path, body, okToast, errToast) {
+  if (anyBusy()) return;
+  if (kind === "uninstall") clearRestoreTimer();
+  state.busy = { kind, appid: null };
+  paint();
+  await mutate(path, body, { okToast, errToast });
+  state.busy = null;
+  if (kind === "uninstall") state.confirmRestore = false;
+  if (kind === "downgrade") state.confirmRestore = false;
+  paint();
 }
 
-async function runPlayGame(appid) {
-  if (state.busyGlobal || state.busyPlay.has(appid)) return;
-  state.busyPlay.add(appid);
-  render();
+async function playGame(appid) {
+  if (anyBusy()) return;
+  state.busy = { kind: "play", appid: Number(appid) };
+  paint();
   await mutate(`/api/games/${encodeURIComponent(appid)}/play`, undefined, {
     okToast: "Abriendo el juego en Steam…",
     errToast: "No se pudo abrir el juego.",
   });
-  state.busyPlay.delete(appid);
-  render();
+  state.busy = null;
+  paint();
 }
 
-async function toggleGameEnabled(appid, enabled) {
-  if (state.busyGames.has(appid)) return;
+async function toggleGame(appid, on) {
+  appid = Number(appid);
+  if (anyBusy() || state.busyGames.has(appid)) return;
   state.busyGames.add(appid);
-  render();
-  await mutate(`/api/games/${encodeURIComponent(appid)}/enable`, { enabled }, {
+  paint();
+  await mutate(`/api/games/${encodeURIComponent(appid)}/enable`, { enabled: on }, {
     errToast: "No se pudo cambiar el estado del juego.",
   });
   state.busyGames.delete(appid);
-  render();
+  paint();
 }
 
-async function toggleFreeze(enabled) {
-  if (state.busyFreeze || state.busyGlobal) return;
-  state.busyFreeze = true;
-  render();
-  await mutate("/api/freeze", { enabled }, {
-    okToast: enabled ? "Actualizaciones de Steam bloqueadas." : "Bloqueo de actualizaciones desactivado.",
+async function toggleFreeze(on) {
+  if (anyBusy()) return;
+  state.busy = { kind: "freeze", appid: null };
+  paint();
+  await mutate("/api/freeze", { enabled: on }, {
+    okToast: on ? "Actualizaciones de Steam bloqueadas." : "Steam podrá actualizarse solo.",
     errToast: "No se pudo cambiar el bloqueo de actualizaciones.",
   });
-  state.busyFreeze = false;
-  render();
+  state.busy = null;
+  paint();
 }
 
-async function handleAddGameSubmit(event) {
-  event.preventDefault();
-  if (state.busyGlobal) return;
-  const input = $("add-appid-input");
-  const raw = input.value.trim();
+async function addGame() {
+  if (anyBusy() || !state.status) return;
+  const raw = state.addValue.trim();
   const appid = Number.parseInt(raw, 10);
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(appid) || appid <= 0) {
-    showToast("Introduce un AppID numérico válido (por ejemplo, 1422450).", "error");
-    input.focus();
+    toast("Introduce un AppID numérico válido (por ejemplo, 1422450).", "err");
+    if ($("add-id")) $("add-id").focus();
     return;
   }
-  state.busyGlobal = "add";
-  render();
+  state.busy = { kind: "add", appid: null };
+  paint();
   await mutate("/api/games/add", { appid }, {
-    onOk: () => { input.value = ""; },
+    onOk: () => { state.addValue = ""; },
     okToast: `Juego ${appid} añadido a la lista.`,
     errToast: "No se pudo añadir el juego.",
   });
-  state.busyGlobal = null;
-  render();
+  state.busy = null;
+  paint();
 }
 
-function executeHeroAction(action) {
-  if (!action) return;
-  if (action.kind === "install") runGlobalAction("install", "/api/engine/install", undefined, "Motor instalado correctamente.");
-  else if (action.kind === "downgrade") runGlobalAction("downgrade", "/api/downgrade", undefined, "Steam actualizado a la versión compatible.");
-  else if (action.kind === "restart") runGlobalAction("restart", "/api/steam/restart", undefined, "Steam iniciado con TripleAAABatteries.");
-  else if (action.kind === "play" && action.appid != null) runPlayGame(action.appid);
-  else if (action.kind === "focus-games") {
-    $("section-games").scrollIntoView({ behavior: "smooth", block: "start" });
-    ($("games-list").querySelector('input[role="switch"]') || $("add-appid-input")).focus({ preventScroll: true });
-  } else if (action.kind === "retry") fetchStatus();
+function clearRestoreTimer() {
+  if (restoreTimer) clearTimeout(restoreTimer);
+  restoreTimer = null;
 }
 
-function showToast(message, kind) {
-  const close = el("button", { type: "button", class: "toast-close", "aria-label": "Cerrar aviso", text: "×" });
-  const attrs = { class: "toast", "data-kind": kind || "info" };
-  if (kind === "error") attrs.role = "alert";
-  const toast = el("div", attrs, el("span", { text: message }), close);
-  const remove = () => toast.remove();
-  close.addEventListener("click", remove);
-  $("toast-region").appendChild(toast);
-  window.setTimeout(remove, 6000);
-}
-
-function makePlayIcon() {
-  return svgEl("svg", { width: "12", height: "12", viewBox: "0 0 12 12", fill: "currentColor", "aria-hidden": "true" },
-    svgEl("path", { d: "M2.5 1.8L10.2 6L2.5 10.2V1.8Z" })
-  );
-}
-
-function makeWarningIcon() {
-  return svgEl("svg", { class: "problem-icon", width: "18", height: "18", viewBox: "0 0 20 20", fill: "none", "aria-hidden": "true" },
-    svgEl("path", { d: "M10 3.2L17.6 16.5H2.4L10 3.2Z", stroke: "currentColor", "stroke-width": "1.6", "stroke-linejoin": "round" }),
-    svgEl("path", { d: "M10 8V11.8", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" }),
-    svgEl("circle", { cx: "10", cy: "14.2", r: "0.9", fill: "currentColor" })
-  );
-}
-
-function renderHero() {
-  const primary = $("hero-primary");
-  const secondary = $("hero-secondary");
-
-  if (!state.status) {
-    const isErr = Boolean(state.loadError);
-    $("status-pill").dataset.tone = $("hero").dataset.tone = isErr ? "acting" : "waiting";
-    $("status-pill-text").textContent = isErr ? "Sin conexión" : "Comprobando…";
-    $("hero-headline").textContent = isErr ? "No se puede conectar con TripleAAABatteries" : "Comprobando estado…";
-    $("hero-sub").textContent = isErr ? state.loadError : "Leyendo la instalación de Steam y el motor local.";
-    setBtn("hero-primary", true, !isErr, isErr ? "Reintentar" : "Comprobando…");
-    primary._action = isErr ? { kind: "retry", label: "Reintentar" } : null;
-    secondary.hidden = true;
+function askRestore() {
+  if (anyBusy()) return;
+  if (!state.confirmRestore) {
+    state.confirmRestore = true;
+    clearRestoreTimer();
+    restoreTimer = setTimeout(() => { state.confirmRestore = false; paint(); }, CONFIRM_RESTORE_MS);
+    paint();
+    const no = $("restore-no");
+    if (no) no.focus();
     return;
   }
-
-  const s = state.status;
-  const hero = deriveHero(s);
-  const busy = state.busyGlobal;
-
-  $("status-pill").dataset.tone = $("hero").dataset.tone = hero.tone;
-  $("status-pill-text").textContent = hero.pill;
-  $("hero-headline").textContent = hero.headline;
-  $("hero-sub").textContent = hero.sub;
-
-  const act = hero.action;
-  const actBusy = (busy && busy === act.kind) || (act.kind === "play" && state.busyPlay.has(act.appid));
-  setBtn("hero-primary", true, Boolean(busy) || actBusy, actBusy ? (BUSY_LABELS[act.kind] || "Trabajando…") : act.label);
-  primary._action = act;
-
-  const sec = hero.secondaryAction;
-  secondary._action = sec || null;
-  setBtn("hero-secondary", Boolean(sec), Boolean(busy), sec ? (busy === sec.kind ? (BUSY_LABELS[sec.kind] || "Trabajando…") : sec.label) : "");
-
-  const steam = s.steam || {};
-  const engine = s.engine || {};
-  $("meta-steam").textContent = !steam.found
-    ? "No encontrado"
-    : `${steam.build ? `Build ${steam.build}` : "Detectado"} · ${steam.running ? (steam.engineLoaded ? "abierto con motor" : "abierto") : "cerrado"}`;
-
-  const engName = engine.name || "Motor";
-  $("meta-engine").textContent = engine.installed
-    ? (engine.version ? `${engName} ${engine.version}` : `${engName} instalado`)
-    : `${engName} · sin instalar`;
-
-  const [compatKey, compatLabel] = !engine.installed
-    ? ["unknown", "Sin instalar"]
-    : engine.compatible === true
-      ? ["yes", "Compatible"]
-      : engine.compatible === false
-        ? ["no", "Incompatible"]
-        : ["unknown", "Sin comprobar"];
-  $("meta-compat").dataset.compat = compatKey;
-  $("meta-compat-text").textContent = compatLabel;
+  clearRestoreTimer();
+  globalAction("uninstall", "/api/engine/uninstall", undefined, "Steam restaurado: el motor se ha quitado.", "No se pudo restaurar Steam.");
 }
 
-function getGameStateBadge(game) {
-  if (!game.installed) return { label: "Sin instalar", key: "uninstalled" };
-  if (game.enabled) return { label: "Compartido contigo", key: "shared" };
-  return { label: "En tu biblioteca", key: "library" };
+function cancelRestore() {
+  clearRestoreTimer();
+  state.confirmRestore = false;
+  paint();
+  const r = $("restore");
+  if (r) r.focus();
 }
 
-function buildGameRow(game) {
-  const name = el("span", { class: "game-name" });
-  const stateSpan = el("span", { class: "game-state" });
-  const playLabel = el("span");
-  const playBtn = el("button", { type: "button", class: "btn btn-play btn-sm" }, makePlayIcon(), playLabel);
-  playBtn.addEventListener("click", () => runPlayGame(game.appid));
-
-  const input = el("input", { type: "checkbox", role: "switch" });
-  input.addEventListener("change", () => toggleGameEnabled(game.appid, input.checked));
-
-  const li = el(
-    "li",
-    { class: "game-row", "data-appid": String(game.appid) },
-    el("div", { class: "game-info" }, name, el("div", { class: "game-meta" }, el("span", { class: "tabular", text: `AppID ${game.appid}` }), stateSpan)),
-    el("div", { class: "game-controls" }, playBtn, el("label", { class: "switch" }, input, el("span", { class: "switch-track", "aria-hidden": "true" })))
-  );
-  li._refs = { name, stateSpan, playBtn, playLabel, input };
-  return li;
-}
-
-function updateGameRow(li, game) {
-  const r = li._refs;
-  const displayName = game.name || `App ${game.appid}`;
-  const badge = getGameStateBadge(game);
-  const toggling = state.busyGames.has(game.appid);
-  const playing = state.busyPlay.has(game.appid);
-
-  li.dataset.enabled = String(Boolean(game.enabled));
-  if (r.name.textContent !== displayName) {
-    r.name.textContent = displayName;
-    r.name.title = displayName;
-  }
-  if (r.stateSpan.textContent !== badge.label) r.stateSpan.textContent = badge.label;
-  r.stateSpan.dataset.state = badge.key;
-  r.playBtn.hidden = !game.enabled;
-  r.playBtn.disabled = Boolean(state.busyGlobal) || playing || toggling;
-  r.playLabel.textContent = playing ? BUSY_LABELS.play : "Jugar";
-  r.playBtn.setAttribute("aria-label", `Jugar a ${displayName}`);
-  r.input.checked = Boolean(game.enabled);
-  r.input.disabled = toggling;
-  r.input.setAttribute("aria-label", `Compartir ${displayName} a la vez`);
-}
-
-function renderGames() {
-  const busy = state.busyGlobal;
-  const list = $("games-list");
-  const empty = $("games-empty");
-  setBtn("add-appid-btn", true, !state.status || Boolean(busy), busy === "add" ? BUSY_LABELS.add : "Añadir");
-  $("add-appid-input").disabled = !state.status || Boolean(busy);
-
-  if (!state.status) {
-    $("games-count").hidden = $("games-filter-wrap").hidden = list.hidden = empty.hidden = true;
+function act(kind, appid) {
+  if (kind === "retry") return fetchStatus();
+  if (kind === "focus-games") {
+    const t = $("w-games");
+    if (t) {
+      t.scrollIntoView({ behavior: "smooth", block: "start" });
+      const f = t.querySelector('input[role="switch"], #add-id');
+      if (f) f.focus({ preventScroll: true });
+    }
     return;
   }
+  if (kind === "install") return globalAction("install", "/api/engine/install", undefined, "Motor instalado correctamente.", "No se pudo instalar el motor.");
+  if (kind === "apply") return globalAction("apply", "/api/engine/apply", undefined, "Configuración aplicada de nuevo.", "No se pudo aplicar la configuración.");
+  if (kind === "downgrade") return globalAction("downgrade", "/api/downgrade", undefined, "Steam actualizado a la versión compatible.", "No se pudo cambiar la versión de Steam.");
+  if (kind === "restart") return globalAction("restart", "/api/steam/restart", undefined, "Steam iniciado con TripleAAABatteries.", "No se pudo iniciar Steam.");
+  if (kind === "uninstall") return globalAction("uninstall", "/api/engine/uninstall", undefined, "Steam restaurado: el motor se ha quitado.", "No se pudo restaurar Steam.");
+  if (kind === "play" && appid != null) return playGame(appid);
+}
 
-  const games = (Array.isArray(state.status.games) ? state.status.games.slice() : []).sort((a, b) => {
-    const an = (a.name || `App ${a.appid}`).toLocaleLowerCase("es");
-    const bn = (b.name || `App ${b.appid}`).toLocaleLowerCase("es");
-    return an.localeCompare(bn, "es") || (a.appid - b.appid);
-  });
+/* ---------- eventos ---------- */
 
-  const enabledCount = games.filter((g) => g.enabled).length;
-  $("games-count").hidden = games.length === 0;
-  $("games-count").textContent = `${enabledCount} ${enabledCount === 1 ? "activo" : "activos"} · ${games.length} en total`;
-  $("games-filter-wrap").hidden = games.length <= 6;
-
-  const query = state.filterQuery.trim().toLocaleLowerCase("es");
-  const visible = query
-    ? games.filter((g) => (g.name || "").toLocaleLowerCase("es").includes(query) || String(g.appid).includes(query))
-    : games;
-
-  if (visible.length === 0) {
-    list.hidden = true;
-    list.textContent = "";
-    empty.hidden = false;
-    $("games-empty-title").textContent = query ? "Ningún juego coincide con el filtro" : "No hay juegos detectados todavía";
-    $("games-empty-hint").textContent = query
-      ? "Prueba con otro nombre o borra el filtro para ver tu biblioteca completa."
-      : "Instala un juego en Steam o añade su AppID arriba para marcarlo como compartido.";
-    return;
+function setWindow(id, on) {
+  if (id === "log") {
+    state.logOpen = on;
+    if (on) { startLogRefresh(); fetchLogs(); } else stopLogRefresh();
+  } else {
+    open[id] = on;
   }
-
-  empty.hidden = true;
-  list.hidden = false;
-
-  // Reconcile rows by appid so 5 s background polls preserve focus
-  const existing = new Map(Array.from(list.children, (node) => [node.dataset.appid, node]));
-  const keepIds = new Set(visible.map((g) => String(g.appid)));
-  for (const [id, node] of existing) {
-    if (!keepIds.has(id)) node.remove();
-  }
-  visible.forEach((game, idx) => {
-    const li = existing.get(String(game.appid)) || buildGameRow(game);
-    updateGameRow(li, game);
-    if (list.children[idx] !== li) list.insertBefore(li, list.children[idx] || null);
-  });
+  menuOpen = false;
+  paint();
 }
 
-function renderSettings() {
-  const s = state.status;
-  const freeze = (s && s.freeze) || {};
-  const engine = (s && s.engine) || {};
-  const busy = state.busyGlobal;
-
-  $("freeze-toggle").checked = Boolean(freeze.enabled);
-  $("freeze-toggle").disabled = !s || state.busyFreeze || Boolean(busy);
-  $("engine-card-title").textContent = engine.name ? `Motor · ${engine.name}` : "Motor";
-  $("engine-license").hidden = !engine.license;
-  $("engine-license").textContent = engine.license || "";
-  $("engine-card-version").textContent = !s
-    ? "Comprobando versión…"
-    : engine.installed
-      ? `${engine.version ? `Versión instalada: ${engine.version}` : "Instalado"}${engine.updateAvailable && engine.latestVersion ? ` · Nueva versión disponible: ${engine.latestVersion}` : ""}`
-      : `Sin instalar${engine.latestVersion ? ` (disponible: ${engine.latestVersion})` : ""}`;
-  $("engine-card-detail").hidden = !engine.detail;
-  $("engine-card-detail").textContent = engine.detail || "";
-
-  setBtn("engine-install-btn", Boolean(s && !engine.installed), Boolean(busy), busy === "install" ? BUSY_LABELS.install : "Instalar motor");
-  setBtn("engine-update-btn", Boolean(s && engine.installed && engine.updateAvailable), Boolean(busy), busy === "install" ? BUSY_LABELS.install : "Actualizar motor");
-  setBtn("engine-apply-btn", Boolean(s && engine.installed), Boolean(busy), busy === "apply" ? BUSY_LABELS.apply : "Aplicar de nuevo");
-  setBtn("downgrade-btn", true, !s || Boolean(busy), busy === "downgrade" ? BUSY_LABELS.downgrade : "Cambiar a la versión compatible");
-
-  const confirming = state.confirmUninstall && busy !== "uninstall";
-  setBtn("uninstall-btn", !confirming, !s || Boolean(busy), busy === "uninstall" ? BUSY_LABELS.uninstall : "Restaurar Steam");
-  $("uninstall-confirm").hidden = !confirming;
-  $("uninstall-confirm-yes").disabled = $("uninstall-confirm-no").disabled = Boolean(busy);
+function startLogRefresh() {
+  stopLogRefresh();
+  logTimer = setInterval(() => { if (state.logOpen && !document.hidden) fetchLogs(); }, LOG_REFRESH_MS);
 }
-
-function renderProblems() {
-  const problems = Array.isArray(state.status && state.status.problems) ? state.status.problems.filter(Boolean) : [];
-  $("section-problems").hidden = problems.length === 0;
-  const list = $("problems-list");
-  list.textContent = "";
-  for (const msg of problems) {
-    list.appendChild(el("li", { class: "problem-item" }, makeWarningIcon(), el("span", { text: msg })));
-  }
-}
-
-function renderFooter() {
-  const s = state.status;
-  $("app-version").textContent = [s && s.appVersion && `v${s.appVersion}`, s && s.platform].filter(Boolean).join(" · ");
-}
-
-function render() {
-  renderHero();
-  renderGames();
-  renderSettings();
-  renderProblems();
-  renderFooter();
-}
-
-function startPolling() {
-  if (state.pollTimer !== null) window.clearInterval(state.pollTimer);
-  state.pollTimer = document.visibilityState === "visible" ? window.setInterval(fetchStatus, POLL_MS) : null;
+function stopLogRefresh() {
+  if (logTimer) clearInterval(logTimer);
+  logTimer = null;
 }
 
 function bindEvents() {
-  $("hero-primary").addEventListener("click", () => executeHeroAction($("hero-primary")._action));
-  $("hero-secondary").addEventListener("click", () => executeHeroAction($("hero-secondary")._action));
-  $("add-game-form").addEventListener("submit", handleAddGameSubmit);
-  $("games-filter").addEventListener("input", () => { state.filterQuery = $("games-filter").value; renderGames(); });
-  $("freeze-toggle").addEventListener("change", () => toggleFreeze($("freeze-toggle").checked));
-  $("engine-install-btn").addEventListener("click", () => runGlobalAction("install", "/api/engine/install", undefined, "Motor instalado correctamente."));
-  $("engine-update-btn").addEventListener("click", () => runGlobalAction("install", "/api/engine/install", undefined, "Motor actualizado correctamente."));
-  $("engine-apply-btn").addEventListener("click", () => runGlobalAction("apply", "/api/engine/apply", undefined, "Configuración aplicada de nuevo."));
-  $("downgrade-btn").addEventListener("click", () => runGlobalAction("downgrade", "/api/downgrade", undefined, "Steam actualizado a la versión compatible."));
+  document.addEventListener("click", (ev) => {
+    const winBtn = ev.target.closest("[data-win]");
+    const minBtn = ev.target.closest("[data-min]");
+    const startBtn = ev.target.closest("#start");
+    const actBtn = ev.target.closest("[data-act]");
+    const restoreBtn = ev.target.closest("[data-restore]");
+    const restoreNo = ev.target.closest("[data-restore-cancel]");
 
-  $("uninstall-btn").addEventListener("click", () => { state.confirmUninstall = true; renderSettings(); $("uninstall-confirm-no").focus(); });
-  $("uninstall-confirm-no").addEventListener("click", () => { state.confirmUninstall = false; renderSettings(); $("uninstall-btn").focus(); });
-  $("uninstall-confirm-yes").addEventListener("click", () => runGlobalAction("uninstall", "/api/engine/uninstall", undefined, "Steam restaurado correctamente."));
-
-  $("logs-toggle").addEventListener("click", () => {
-    state.logsOpen = !state.logsOpen;
-    $("logs-toggle").setAttribute("aria-expanded", String(state.logsOpen));
-    $("logs-toggle-label").textContent = state.logsOpen ? "Ocultar registro" : "Ver registro";
-    $("logs-panel").hidden = $("logs-refresh").hidden = !state.logsOpen;
-    if (state.logsOpen) fetchLogs();
-  });
-  $("logs-refresh").addEventListener("click", fetchLogs);
-
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") fetchStatus(); startPolling(); });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && state.confirmUninstall) {
-      state.confirmUninstall = false;
-      renderSettings();
-      $("uninstall-btn").focus();
+    if (restoreNo) return cancelRestore();
+    if (restoreBtn) return askRestore();
+    if (winBtn) { const id = winBtn.dataset.win; return setWindow(id, id === "log" ? !state.logOpen : !open[id]); }
+    if (minBtn) return setWindow(minBtn.dataset.min, false);
+    if (startBtn) { menuOpen = !menuOpen; return paint(); }
+    if (actBtn && !actBtn.disabled) {
+      menuOpen = false;
+      return act(actBtn.dataset.act, actBtn.dataset.appid);
     }
+    if (menuOpen && !ev.target.closest("#menu")) { menuOpen = false; paint(); }
   });
+
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.dataset && t.dataset.game) toggleGame(t.dataset.game, t.checked);
+    else if (t.hasAttribute && t.hasAttribute("data-freeze")) toggleFreeze(t.checked);
+  });
+
+  document.addEventListener("input", (ev) => {
+    const t = ev.target;
+    if (!t || !t.dataset) return;
+    if (t.hasAttribute("data-filter")) {
+      state.filter = t.value;
+      paint();
+    }
+    if (t.id === "add-id") state.addValue = t.value;
+  });
+
+  document.addEventListener("submit", (ev) => {
+    if (!ev.target.hasAttribute("data-add")) return;
+    ev.preventDefault();
+    addGame();
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    if (state.confirmRestore) return cancelRestore();
+    if (menuOpen) { menuOpen = false; return paint(); }
+    if (state.logOpen) return setWindow("log", false);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") fetchStatus();
+    startPolling();
+    if (state.logOpen) { if (document.hidden) stopLogRefresh(); else { startLogRefresh(); fetchLogs(); } }
+  });
+}
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = document.visibilityState === "visible" ? setInterval(fetchStatus, POLL_MS) : null;
 }
 
 document.addEventListener("DOMContentLoaded", () => {

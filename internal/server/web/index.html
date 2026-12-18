@@ -1,204 +1,193 @@
-<!doctype html>
+<!DOCTYPE html>
+<!--
+  TripleAAABatteries — escritorio retro para Steam Family.
+  Lenguaje prestado de sigterm.vodka: ventanas con barra de título de 1px, iconos de escritorio,
+  barra de tareas de 32px con botón de inicio y bandeja; Monaspace sobre una paleta OKLCH cálida
+  casi negra con ámbar y magenta.
+-->
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>TripleAAABatteries — Juega en familia al mismo tiempo</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./app.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TripleAAABatteries</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23141210'/%3E%3Cg fill='none' stroke='%23e8b25a'%3E%3Crect x='2.5' y='4.5' width='3' height='9'/%3E%3Crect x='6.5' y='4.5' width='3' height='9'/%3E%3Crect x='10.5' y='4.5' width='3' height='9'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Monaspace Neon";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-neon@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Monaspace Argon";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-argon@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Monaspace Krypton";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-krypton@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Monaspace Xenon";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-xenon@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+:root{
+  --bg:oklch(6% .01 60); --bg-el:oklch(10% .012 60); --panel:oklch(13% .015 55); --border:oklch(22% .02 55); --border2:oklch(30% .025 55);
+  --text:oklch(94% .015 70); --muted:oklch(65% .02 60); --dim:oklch(48% .02 60);
+  --amber:oklch(72% .14 80); --amber-glow:oklch(82% .16 85); --amber-a:oklch(72% .14 80 / .1); --amber-a2:oklch(72% .14 80 / .2);
+  --magenta:oklch(45% .22 350); --magenta-b:oklch(72% .18 345); --green:oklch(72% .18 145); --oxide:oklch(38% .12 30);
+  --mono:"Monaspace Neon",ui-monospace,"DejaVu Sans Mono",monospace; --body:"Monaspace Argon",ui-monospace,monospace;
+  --title:"Monaspace Krypton",ui-monospace,monospace; --disp:"Monaspace Xenon",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.55 var(--body)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:1px solid var(--amber-glow);outline-offset:2px;box-shadow:0 0 0 3px var(--amber-a2)}
+.os{display:grid;grid-template-rows:1fr 32px;grid-template-columns:minmax(0,1fr);height:100vh}
+.desk{position:relative;overflow:auto;background:
+  radial-gradient(ellipse at 70% 10%, oklch(45% .22 350 / .10), transparent 50%),
+  radial-gradient(ellipse at 10% 90%, oklch(72% .14 80 / .07), transparent 50%),
+  repeating-linear-gradient(0deg, transparent 0 23px, oklch(22% .02 55 / .35) 23px 24px),
+  repeating-linear-gradient(90deg, transparent 0 23px, oklch(22% .02 55 / .35) 23px 24px), var(--bg);
+  padding:20px 20px 28px 116px}
+.crt{pointer-events:none;position:fixed;inset:0;z-index:90;background:repeating-linear-gradient(transparent 0 2px, oklch(0% 0 0 / .14) 2px 4px),radial-gradient(ellipse at center,transparent 55%,oklch(0% 0 0 / .45))}
+/* desktop icons */
+.icons{position:absolute;left:14px;top:20px;display:grid;gap:6px;width:84px}
+.ico{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid transparent;background:none;cursor:pointer;color:var(--muted);font:11px var(--mono);text-transform:lowercase;text-align:center}
+.ico:hover{background:var(--amber-a);border-color:var(--amber-a2);color:var(--amber)}
+.ico[aria-pressed=true]{background:var(--amber-a2);border-color:var(--amber);color:var(--amber)}
+.ico .g{font:16px var(--disp);color:var(--amber);height:22px;line-height:22px}
+/* windows */
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start;max-width:1320px}
+.col{display:grid;gap:18px;align-content:start;min-width:0}
+.win{border:1px solid var(--border);background:var(--bg);box-shadow:0 18px 40px -18px oklch(0% 0 0 / .8), 4px 4px 0 oklch(0% 0 0 / .4);min-width:0;animation:wo .25s cubic-bezier(.16,1,.3,1) both}
+.win[hidden]{display:none}
+@keyframes wo{from{opacity:0;transform:scale(.98) translateY(6px)}}
+.tb{display:flex;align-items:center;gap:10px;height:30px;padding:0 6px 0 12px;background:var(--panel);border-bottom:1px solid var(--border);font:12px var(--title);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);user-select:none}
+.tb .t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tb .t b{color:var(--amber);font-weight:400}
+.wc{display:flex;gap:4px}
+.wc button{width:20px;height:18px;border:1px solid var(--border2);background:var(--bg-el);cursor:pointer;color:var(--muted);font:11px/1 var(--mono);padding:0}
+.wc button:hover{border-color:var(--amber);color:var(--amber)}
+.wc button.x:hover{border-color:var(--magenta-b);color:var(--magenta-b)}
+.wb{padding:18px}
+/* main window */
+.hero{padding:26px 26px 24px;position:relative}
+.prompt{font:12px var(--mono);color:var(--dim);margin:0 0 14px}
+.prompt span{color:var(--green)} .prompt em{color:var(--amber);font-style:normal}
+.hero h1{font:400 clamp(30px,3.6vw,50px)/1.08 var(--disp);letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+.hero h1 .cur{display:inline-block;width:.55em;height:.9em;background:var(--amber);vertical-align:-.08em;margin-left:.15em;animation:cb 1s steps(2) infinite;box-shadow:0 0 12px var(--amber)}
+@keyframes cb{50%{opacity:0}}
+.hero[data-tone=ok] h1{color:var(--amber-glow);text-shadow:0 0 22px oklch(82% .16 85 / .35)}
+.hero p.sub{color:var(--muted);margin:0 0 22px;max-width:560px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:10px;height:38px;padding:0 16px;border:1px solid var(--amber);background:var(--amber);color:var(--bg);cursor:pointer;font:13px var(--title);text-transform:uppercase;letter-spacing:.08em;transition:all .15s}
+.btn:hover{background:var(--amber-glow);box-shadow:0 0 18px oklch(72% .14 80 / .4)}
+.btn.sec{background:var(--bg-el);color:var(--amber);border-color:var(--border2)}
+.btn.sec:hover{border-color:var(--amber);background:var(--amber-a)}
+.btn.sm{height:30px;padding:0 11px;font-size:11px}
+.btn.mag{border-color:var(--magenta);color:var(--magenta-b);background:var(--bg-el)}
+.btn.mag.armed{background:var(--magenta);color:var(--text);border-color:var(--magenta-b)}
+.btn[disabled]{opacity:.7;cursor:progress;box-shadow:none}
+.btn .bar{width:34px;height:8px;border:1px solid currentColor;position:relative;overflow:hidden;flex:none}
+.btn .bar::after{content:"";position:absolute;inset:1px auto 1px 1px;width:30%;background:currentColor;animation:ld 1s steps(6) infinite}
+@keyframes ld{to{left:70%}}
+/* battery meter */
+.meter{display:flex;gap:4px;align-items:center;margin:22px 0 0;font:11px var(--mono);color:var(--dim);flex-wrap:wrap}
+.meter .cells{display:flex;gap:3px;padding:3px;border:1px solid var(--border2);margin-right:2px}
+.meter .cells i{width:22px;height:12px;background:var(--panel)}
+.meter .cells i.on{background:var(--amber);box-shadow:0 0 6px var(--amber)}
+.meter .tip{width:3px;height:8px;background:var(--border2);margin-right:10px}
+.meter .lab{margin-right:10px}.meter .lab.on{color:var(--amber)}
+/* loading / error state for the whole desktop */
+.splash{padding:34px 26px;color:var(--muted);font:13px var(--mono)}
+.splash b{color:var(--amber);font-weight:400}
+/* status table */
+.kv{width:100%;border-collapse:collapse;font:13px var(--mono)}
+.kv th{text-align:left;font-weight:400;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;font-size:11px;padding:8px 10px 8px 0;width:30%;white-space:nowrap}
+.kv td{padding:8px 0;border-top:1px dashed var(--border);overflow-wrap:anywhere}
+.kv tr:first-child td{border-top:0}
+.st{font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:1px 6px;border:1px solid var(--border2);color:var(--muted);white-space:nowrap}
+.st[data-tone=ok]{color:var(--green);border-color:oklch(72% .18 145 / .4)}
+.st[data-tone=warn]{color:var(--amber);border-color:var(--amber-a2)}
+.st[data-tone=bad]{color:var(--magenta-b);border-color:oklch(72% .18 345 / .45)}
+/* problems */
+.prob{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 12px;border:1px solid var(--amber-a2);background:var(--amber-a);color:var(--amber);font-size:13px}
+.prob+.prob{margin-top:8px}
+.prob b{font:12px var(--mono)}
+/* games */
+.gtools{display:flex;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--bg-el);flex-wrap:wrap}
+.in{flex:1;min-width:120px;height:30px;background:var(--bg);border:1px solid var(--border2);padding:0 10px;font:13px var(--mono)}
+.in::placeholder{color:var(--dim)}
+.gl{list-style:none;margin:0;padding:0}
+.gr{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border)}
+.gr:last-child{border-bottom:0}
+.gr.on{background:linear-gradient(90deg,var(--amber-a),transparent 60%)}
+.gr .nm{font:14px var(--title);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gr .meta{font:11px var(--mono);color:var(--dim);display:flex;gap:10px;flex-wrap:wrap}
+.gr .w[data-t=shared]{color:var(--green)} .gr .w[data-t=own]{color:var(--muted)} .gr .w[data-t=off]{color:var(--dim)}
+.gr .pid{font:11px var(--mono);color:var(--dim);width:22px;text-align:right}
+.sw{appearance:none;margin:0;width:40px;height:20px;border:1px solid var(--border2);background:var(--bg-el);position:relative;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:var(--dim);transition:transform .15s}
+.sw:checked{border-color:var(--amber);background:var(--amber-a)} .sw:checked::after{transform:translateX(20px);background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.sw:disabled{opacity:.6;cursor:progress}
+.sw[aria-busy=true]::after{animation:cb .5s steps(2) infinite}
+.empty{padding:26px 16px;color:var(--muted);font:13px var(--mono)}
+.empty b{color:var(--amber);font-weight:400}
+.add{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--border);background:var(--bg-el);flex-wrap:wrap;align-items:center}
+.add label{font:11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);flex-basis:100%}
+/* settings */
+.opt{padding:12px 0;border-top:1px dashed var(--border)}
+.opt:first-child{border-top:0;padding-top:0}
+.opt h3{margin:0 0 2px;font:13px var(--title);text-transform:uppercase;letter-spacing:.08em;color:var(--text);font-weight:400}
+.opt p{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+.opt .row{display:flex;justify-content:space-between;gap:12px;align-items:center}.opt .row p{margin:0}
+.opt .bb{display:flex;gap:6px;flex-wrap:wrap}
+.opt code{font:12px var(--mono);color:var(--amber)}
+/* terminal (log) */
+.term{position:fixed;right:24px;bottom:48px;width:min(700px,calc(100vw - 24px));z-index:30}
+.term pre{margin:0;height:320px;overflow:auto;padding:12px 14px;font:12.5px/1.65 var(--mono);color:oklch(85% .1 145);background:oklch(5% .01 60);text-shadow:0 0 6px oklch(72% .18 145 / .35);white-space:pre-wrap;overflow-wrap:anywhere}
+/* taskbar */
+.task{display:flex;align-items:center;gap:6px;padding:0 6px;height:32px;background:var(--panel);border-top:1px solid var(--border);z-index:40;position:relative}
+.start{display:flex;align-items:center;gap:6px;height:26px;padding:2px 10px;border:1px solid var(--border);background:var(--bg-el);color:var(--amber);font:12px var(--disp);text-transform:uppercase;letter-spacing:.08em;cursor:pointer}
+.start:hover{border-color:var(--amber);background:var(--amber-a);color:var(--amber-glow)}
+.start svg{filter:drop-shadow(0 0 2px var(--amber))}
+.tapp{height:26px;padding:0 10px;border:1px solid transparent;background:none;color:var(--muted);font:11px var(--mono);cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tapp[aria-pressed=true]{border-color:var(--border2);background:var(--bg-el);color:var(--text);box-shadow:inset 0 -2px 0 var(--amber)}
+.tapp:hover{color:var(--amber)}
+.tray{margin-left:auto;display:flex;align-items:center;gap:12px;font:11px var(--mono);color:var(--muted);padding-right:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border:1px solid var(--border2);text-transform:uppercase;letter-spacing:.06em}
+.pill::before{content:"";width:6px;height:6px;background:var(--dim)}
+.pill[data-tone=ok]{color:var(--green);border-color:oklch(72% .18 145 / .4)}.pill[data-tone=ok]::before{background:var(--green);box-shadow:0 0 6px var(--green)}
+.pill[data-tone=act]{color:var(--amber);border-color:var(--amber-a2)}.pill[data-tone=act]::before{background:var(--amber);animation:cb 1s steps(2) infinite}
+/* start menu */
+.menu{position:fixed;left:6px;bottom:36px;width:290px;z-index:45;border:1px solid var(--border2);background:var(--bg);box-shadow:6px 6px 0 oklch(0% 0 0 / .5)}
+.menu[hidden]{display:none}
+.menu .mh{display:flex;gap:10px;padding:14px;background:linear-gradient(135deg,var(--magenta),oklch(20% .08 350));font:16px var(--disp);text-transform:uppercase;letter-spacing:.06em}
+.menu ul{list-style:none;margin:0;padding:6px}
+.menu li button{width:100%;text-align:left;display:flex;gap:10px;padding:7px 10px;background:none;border:1px solid transparent;cursor:pointer;font:12px var(--mono);color:var(--muted)}
+.menu li button:hover,.menu li button:focus-visible{background:var(--amber-a);border-color:var(--amber-a2);color:var(--amber)}
+.menu .ft{border-top:1px solid var(--border);padding:10px 14px;font:10.5px var(--mono);color:var(--dim)}
+/* toasts */
+.toasts{position:fixed;right:14px;bottom:44px;z-index:70;display:grid;gap:6px}
+.toast{border:1px solid var(--border2);background:var(--panel);font:12px var(--mono);max-width:360px;animation:wo .2s both;box-shadow:4px 4px 0 oklch(0% 0 0 / .5)}
+.toast .tt{padding:3px 8px;border-bottom:1px solid var(--border);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--green)}
+.toast.err .tt{color:var(--magenta-b);background:oklch(45% .22 350 / .2)}
+.toast .tm{padding:8px 10px}
+.toast .tm button{float:right;margin:-2px 0 0 8px;background:none;border:0;color:var(--dim);cursor:pointer;padding:0 2px}
+.toast .tm button:hover{color:var(--text)}
+footer.fine{max-width:1320px;margin-top:18px;font:11px var(--mono);color:var(--dim);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+@media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  .os{height:auto;min-height:100vh}
+  .desk{padding:12px 10px 24px}
+  .icons{position:static;display:flex;width:auto;overflow-x:auto;margin-bottom:12px;gap:2px}
+  .ico{min-width:72px}
+  .hero{padding:18px}
+  .acts .btn{width:100%;justify-content:center;height:auto;min-height:40px;padding:8px 12px;text-align:center}
+  .gr{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+  .gr .pid{display:none}
+  .gr .pl{grid-column:1;grid-row:2;justify-self:start}
+  .gr .sw{grid-column:2;grid-row:1}
+  .task{position:sticky;bottom:0;overflow-x:auto}
+  .tray .pill{display:none}
+  .hero h1{font-size:28px}
+  .tapp span.l{display:none}
+  .tray .clk{display:none}
+  .term{right:6px;left:6px;width:auto}
+  .term pre{height:46vh}
+}
+</style>
 </head>
 <body>
-  <div class="shell">
-    <header class="site-header">
-      <div class="brand">
-        <svg class="brand-mark" width="32" height="24" viewBox="0 0 32 24" fill="none" aria-hidden="true">
-          <circle cx="11.5" cy="12" r="8.25" stroke="currentColor" stroke-width="2" opacity="0.9"/>
-          <circle cx="20.5" cy="12" r="8.25" stroke="var(--accent)" stroke-width="2"/>
-          <path d="M16 5.2a8.25 8.25 0 0 1 0 13.6a8.25 8.25 0 0 1 0-13.6Z" fill="var(--accent)" fill-opacity="0.24"/>
-        </svg>
-        <span class="brand-name">TripleAAABatteries</span>
-      </div>
-      <div id="status-pill" class="status-pill" data-tone="waiting" aria-live="polite">
-        <span class="status-dot" aria-hidden="true"></span>
-        <span id="status-pill-text">Comprobando…</span>
-      </div>
-    </header>
-
-    <main id="app-main" class="main-stack">
-      <section id="hero" class="hero" data-tone="waiting" aria-labelledby="hero-headline">
-        <div class="hero-body">
-          <h1 id="hero-headline" class="hero-headline">Comprobando estado…</h1>
-          <p id="hero-sub" class="hero-sub">Leyendo la instalación de Steam y el motor local.</p>
-          <div class="hero-actions">
-            <button id="hero-primary" type="button" class="btn btn-primary" disabled>Comprobando…</button>
-            <button id="hero-secondary" type="button" class="btn btn-secondary" hidden></button>
-          </div>
-        </div>
-
-        <dl class="hero-meta" aria-label="Información de entorno">
-          <div class="meta-item">
-            <dt>Steam</dt>
-            <dd id="meta-steam" class="tabular">—</dd>
-          </div>
-          <div class="meta-item">
-            <dt>Motor</dt>
-            <dd id="meta-engine" class="tabular">—</dd>
-          </div>
-          <div class="meta-item">
-            <dt>Compatibilidad</dt>
-            <dd id="meta-compat" class="compat-value" data-compat="unknown">
-              <span class="compat-dot" aria-hidden="true"></span>
-              <span id="meta-compat-text">Sin comprobar</span>
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section id="section-games" class="section" aria-labelledby="games-heading">
-        <div class="section-head">
-          <div class="section-title-group">
-            <h2 id="games-heading" class="section-title">Juegos</h2>
-            <span id="games-count" class="count-badge tabular" hidden></span>
-          </div>
-
-          <form id="add-game-form" class="add-game-form" novalidate>
-            <label for="add-appid-input" class="sr-only">Añadir juego por AppID</label>
-            <input
-              id="add-appid-input"
-              name="appid"
-              type="text"
-              inputmode="numeric"
-              pattern="[0-9]+"
-              autocomplete="off"
-              placeholder="Añadir juego por AppID"
-              class="text-input tabular"
-            >
-            <button id="add-appid-btn" type="submit" class="btn btn-secondary btn-sm">Añadir</button>
-          </form>
-        </div>
-
-        <div id="games-filter-wrap" class="games-filter-wrap" hidden>
-          <label for="games-filter" class="sr-only">Filtrar juegos</label>
-          <svg class="filter-icon" width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.75"/>
-            <path d="M13.6 13.6L17.5 17.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-          </svg>
-          <input id="games-filter" type="search" placeholder="Filtrar por nombre o AppID…" class="text-input filter-input">
-        </div>
-
-        <ul id="games-list" class="games-list"></ul>
-
-        <div id="games-empty" class="empty-state" hidden>
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect x="3" y="6" width="18" height="12" rx="4" stroke="currentColor" stroke-width="1.6"/>
-            <path d="M8 10v4M6 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-            <circle cx="15.5" cy="11" r="1" fill="currentColor"/>
-            <circle cx="17.5" cy="13" r="1" fill="currentColor"/>
-          </svg>
-          <p id="games-empty-title" class="empty-title">No hay juegos detectados todavía</p>
-          <p id="games-empty-hint" class="empty-hint">Instala un juego en Steam o añade su AppID arriba para marcarlo como compartido.</p>
-        </div>
-      </section>
-
-      <section id="section-settings" class="section" aria-labelledby="settings-heading">
-        <div class="section-head">
-          <h2 id="settings-heading" class="section-title">Ajustes</h2>
-        </div>
-
-        <div class="settings-grid">
-          <article class="card">
-            <div class="card-row">
-              <div class="card-copy">
-                <h3 class="card-title">Bloquear actualizaciones de Steam</h3>
-                <p class="card-desc">Evita que Steam se actualice solo y deje de ser compatible con el motor.</p>
-              </div>
-              <label class="switch">
-                <input id="freeze-toggle" type="checkbox" role="switch" aria-label="Bloquear actualizaciones de Steam">
-                <span class="switch-track" aria-hidden="true"></span>
-              </label>
-            </div>
-          </article>
-
-          <article class="card">
-            <div class="card-copy">
-              <div class="card-title-row">
-                <h3 id="engine-card-title" class="card-title">Motor</h3>
-                <span id="engine-license" class="tag tabular" hidden></span>
-              </div>
-              <p id="engine-card-version" class="card-desc tabular">Comprobando versión…</p>
-              <p id="engine-card-detail" class="card-note" hidden></p>
-            </div>
-            <div class="card-actions">
-              <button id="engine-update-btn" type="button" class="btn btn-primary btn-sm" hidden>Actualizar motor</button>
-              <button id="engine-install-btn" type="button" class="btn btn-primary btn-sm" hidden>Instalar motor</button>
-              <button id="engine-apply-btn" type="button" class="btn btn-secondary btn-sm">Aplicar de nuevo</button>
-            </div>
-          </article>
-
-          <article class="card card-wide">
-            <div class="card-row card-row-wrap">
-              <div class="card-copy">
-                <h3 class="card-title">Usar Steam compatible</h3>
-                <p class="card-desc">Descarga la última versión de Steam soportada por el motor y bloquea las actualizaciones automáticas. Puede tardar varios minutos; no cierres la ventana mientras termina.</p>
-              </div>
-              <button id="downgrade-btn" type="button" class="btn btn-secondary">Cambiar a la versión compatible</button>
-            </div>
-          </article>
-
-          <article class="card card-wide card-danger">
-            <div class="card-row card-row-wrap">
-              <div class="card-copy">
-                <h3 class="card-title">Restaurar Steam</h3>
-                <p class="card-desc">Retira los archivos del motor y deja Steam como estaba antes. Tus juegos y partidas no se borran.</p>
-              </div>
-              <div class="danger-controls">
-                <button id="uninstall-btn" type="button" class="btn btn-danger">Restaurar Steam</button>
-                <div id="uninstall-confirm" class="confirm-bar" hidden>
-                  <span class="confirm-text">¿Quitar el motor ahora?</span>
-                  <button id="uninstall-confirm-yes" type="button" class="btn btn-danger-solid btn-sm">Sí, restaurar</button>
-                  <button id="uninstall-confirm-no" type="button" class="btn btn-ghost btn-sm">Cancelar</button>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section id="section-problems" class="section" aria-labelledby="problems-heading" hidden>
-        <div class="section-head">
-          <h2 id="problems-heading" class="section-title">Problemas</h2>
-        </div>
-        <ul id="problems-list" class="problems-list"></ul>
-      </section>
-    </main>
-
-    <footer class="site-footer">
-      <div class="logs-drawer">
-        <div class="logs-bar">
-          <button id="logs-toggle" type="button" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="logs-panel">
-            <svg class="chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M5.5 3.5L10.5 8L5.5 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span id="logs-toggle-label">Ver registro</span>
-          </button>
-          <button id="logs-refresh" type="button" class="btn btn-ghost btn-sm" hidden>Actualizar</button>
-        </div>
-        <div id="logs-panel" class="logs-panel" hidden>
-          <pre id="logs-output" class="logs-output tabular">Cargando registro…</pre>
-        </div>
-      </div>
-
-      <div class="footer-credit">
-        <p>Motor: SLSsteam (Linux) / OpenSteamTool (Windows) · proyecto independiente, no afiliado a Valve</p>
-        <p id="app-version" class="tabular"></p>
-      </div>
-    </footer>
-  </div>
-
-  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="app"></div>
+<div class="crt" aria-hidden="true"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script src="./app.js"></script>
 </body>
 </html>

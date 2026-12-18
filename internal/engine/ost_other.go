@@ -26,8 +26,14 @@ func (o *OST) Uninstall(context.Context) error               { return errOSTWind
 func (o *OST) Apply(context.Context, []int) error            { return errOSTWindowsOnly }
 func (o *OST) LatestVersion(context.Context) (string, error) { return ostVersion, nil }
 func (o *OST) InstalledVersion() string                      { return "" }
-func (o *OST) Compatible(context.Context) (bool, string)     { return false, "solo disponible en Windows" }
-func (o *OST) StartSteam(context.Context, ...string) error   { return errOSTWindowsOnly }
-func (o *OST) StopSteam(context.Context) error               { return errOSTWindowsOnly }
-func (o *OST) LogTail(int) []string                          { return []string{} }
-func (o *OST) PinSupportedClient(context.Context) error      { return errOSTWindowsOnly }
+
+// Compatible reports that the Windows engine is unavailable on this platform.
+func (o *OST) Compatible(context.Context) (*bool, string) {
+	no := false
+	return &no, "solo disponible en Windows"
+}
+
+func (o *OST) StartSteam(context.Context, ...string) error { return errOSTWindowsOnly }
+func (o *OST) StopSteam(context.Context) error             { return errOSTWindowsOnly }
+func (o *OST) LogTail(int) []string                        { return []string{} }
+func (o *OST) PinSupportedClient(context.Context) error    { return errOSTWindowsOnly }

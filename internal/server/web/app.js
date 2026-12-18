@@ -410,8 +410,11 @@ function updateGameRow(li, game) {
   const playing = state.busyPlay.has(game.appid);
 
   li.dataset.enabled = String(Boolean(game.enabled));
-  r.name.textContent = r.name.title = displayName;
-  r.stateSpan.textContent = badge.label;
+  if (r.name.textContent !== displayName) {
+    r.name.textContent = displayName;
+    r.name.title = displayName;
+  }
+  if (r.stateSpan.textContent !== badge.label) r.stateSpan.textContent = badge.label;
   r.stateSpan.dataset.state = badge.key;
   r.playBtn.hidden = !game.enabled;
   r.playBtn.disabled = Boolean(state.busyGlobal) || playing || toggling;

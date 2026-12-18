@@ -132,6 +132,7 @@ func RunAndWait(ctx context.Context, steamRoot string, extraEnv []string, args .
 	bin := steamBinary(steamRoot)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = append(os.Environ(), extraEnv...)
+	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))

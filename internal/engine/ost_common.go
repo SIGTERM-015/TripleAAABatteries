@@ -101,12 +101,20 @@ func ParseNextLink(header string) string {
 	return ""
 }
 
-// FindWin64Manifest walks GitHub commits for ClientManifest/steam_client_win64
-// (following Link rel="next") and returns the raw manifest whose "version" equals targetVersion.
-func FindWin64Manifest(ctx context.Context, client *http.Client, commitsURL, rawBaseURL, targetVersion string) ([]byte, error) {
+// Win64ManifestIndex maps Steam build versions to the SteamTracking commit SHA whose
+// ClientManifest/steam_client_win64 declares that version. Walking the commit history once
+// (following Link rel="next", up to 100 commits per page) avoids re-walking it per candidate.
+type Win64ManifestIndex map[string]string
+
+// FetchWin64ManifestIndex lists recent SteamTracking commits and reads each commit's win64
+// manifest version. Manifests that can no longer be fetched are skipped.
+//
+// A non-nil error means the listing itself failed (network, rate limit): callers should
+// surface it instead of reporting "no compatible build found".
+func FetchWin64ManifestIndex(ctx context.Context, client *http.Client, commitsURL, rawBaseURL string, maxPages int) (Win64ManifestIndex, error) {
+	index := make(Win64ManifestIndex)
 	nextURL := commitsURL
 	rawBase := strings.TrimRight(rawBaseURL, "/")
-	const maxPages = 10
 
 	for page := 0; page < maxPages && nextURL != ""; page++ {
 		body, status, headers, err := httpGetBytes(ctx, client, nextURL)
@@ -132,16 +140,45 @@ func FindWin64Manifest(ctx context.Context, client *http.Client, commitsURL, raw
 				continue
 			}
 			ver, err := steam.ParseManifestVersion(mBytes)
-			if err != nil {
+			if err != nil || ver == "" {
 				continue
 			}
-			if ver == targetVersion {
-				return mBytes, nil
+			if _, seen := index[ver]; !seen {
+				index[ver] = c.SHA
 			}
 		}
 		nextURL = ParseNextLink(headers.Get("Link"))
 	}
-	return nil, fmt.Errorf("no se encontró el manifest win64 para la compilación %s", targetVersion)
+	if len(index) == 0 {
+		return nil, fmt.Errorf("no se pudo leer ningún manifest win64 de SteamTracking (GitHub respondió %d páginas)", maxPages)
+	}
+	return index, nil
+}
+
+// FetchWin64Manifest downloads the win64 manifest pinned by index for targetVersion.
+func FetchWin64Manifest(ctx context.Context, client *http.Client, rawBaseURL string, index Win64ManifestIndex, targetVersion string) ([]byte, error) {
+	sha, ok := index[targetVersion]
+	if !ok {
+		return nil, fmt.Errorf("no se encontró el manifest win64 para la compilación %s", targetVersion)
+	}
+	manifestURL := fmt.Sprintf("%s/%s/ClientManifest/steam_client_win64", strings.TrimRight(rawBaseURL, "/"), sha)
+	mBytes, status, _, err := httpGetBytes(ctx, client, manifestURL)
+	if err != nil {
+		return nil, fmt.Errorf("error descargando manifest win64 de SteamTracking: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("GitHub devolvió HTTP %d descargando el manifest win64", status)
+	}
+	return mBytes, nil
+}
+
+// FindWin64Manifest returns the raw win64 manifest whose "version" equals targetVersion.
+func FindWin64Manifest(ctx context.Context, client *http.Client, commitsURL, rawBaseURL, targetVersion string) ([]byte, error) {
+	index, err := FetchWin64ManifestIndex(ctx, client, commitsURL, rawBaseURL, 10)
+	if err != nil {
+		return nil, err
+	}
+	return FetchWin64Manifest(ctx, client, rawBaseURL, index, targetVersion)
 }
 
 // NewManifestProxyHandler returns the temporary localhost HTTP handler used for Windows Steam downgrade:
@@ -165,6 +202,167 @@ func NewManifestProxyHandler(manifest []byte) http.Handler {
 type tomlSection struct {
 	name  string // "" for root
 	lines []string
+}
+
+// tomlBracketDelta counts how many array/table brackets open or close in a single line,
+// ignoring brackets inside quoted strings and comments. TOML arrays and inline tables
+// that span several lines are kept together with this.
+func tomlBracketDelta(line string) int {
+	delta := 0
+	var quote byte
+	escaped := false
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if quote != 0 {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' && quote == '"' {
+				escaped = true
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '#':
+			return delta
+		case '"', '\'':
+			quote = c
+		case '[', '{':
+			delta++
+		case ']', '}':
+			delta--
+		}
+	}
+	return delta
+}
+
+// tomlKeyValue extracts the key of a top-level `key = ...` line, or "" when the line is not one.
+func tomlKeyValue(line string) string {
+	trimmed := strings.TrimSpace(line)
+	if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "[") {
+		return ""
+	}
+	eq := strings.IndexByte(trimmed, '=')
+	if eq <= 0 {
+		return ""
+	}
+	return strings.TrimSpace(trimmed[:eq])
+}
+
+// tomlLogicalLines groups physical lines into logical statements, keeping multi-line
+// arrays / inline tables joined to the `key =` line that opened them.
+func tomlLogicalLines(input string) []string {
+	var out []string
+	var cur strings.Builder
+	depth := 0
+	for _, raw := range strings.Split(strings.ReplaceAll(input, "\r\n", "\n"), "\n") {
+		if cur.Len() == 0 && strings.TrimSpace(raw) == "" {
+			continue
+		}
+		if cur.Len() > 0 {
+			cur.WriteByte('\n')
+		}
+		cur.WriteString(raw)
+		depth += tomlBracketDelta(raw)
+		if depth <= 0 {
+			out = append(out, cur.String())
+			cur.Reset()
+			depth = 0
+		}
+	}
+	if cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+func parseTOMLSections(input string) []tomlSection {
+	if strings.TrimSpace(input) == "" {
+		return nil
+	}
+	var sections []tomlSection
+	idxByName := make(map[string]int)
+	seenKeys := make(map[string]map[string]bool)
+
+	ensureSec := func(name string) int {
+		if idx, ok := idxByName[name]; ok {
+			return idx
+		}
+		idx := len(sections)
+		sections = append(sections, tomlSection{name: name})
+		idxByName[name] = idx
+		seenKeys[name] = make(map[string]bool)
+		return idx
+	}
+
+	curIdx := -1
+	for _, raw := range tomlLogicalLines(input) {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(trimmed, "[") && !strings.HasPrefix(trimmed, "[[") {
+			if closeIdx := strings.IndexByte(trimmed, ']'); closeIdx > 1 {
+				secName := strings.TrimSpace(trimmed[1:closeIdx])
+				curIdx = ensureSec(secName)
+				continue
+			}
+		}
+		if curIdx < 0 {
+			curIdx = ensureSec("")
+		}
+		secName := sections[curIdx].name
+		if k := tomlKeyValue(trimmed); k != "" {
+			if seenKeys[secName][k] {
+				// Deduplicate duplicate keys in existing broken TOML.
+				continue
+			}
+			seenKeys[secName][k] = true
+		}
+		sections[curIdx].lines = append(sections[curIdx].lines, raw)
+	}
+	return sections
+}
+
+func setTOMLKey(sections *[]tomlSection, secName, key, val string) {
+	secIdx := -1
+	for i := range *sections {
+		if (*sections)[i].name == secName {
+			secIdx = i
+			break
+		}
+	}
+	if secIdx < 0 {
+		*sections = append(*sections, tomlSection{name: secName})
+		secIdx = len(*sections) - 1
+	}
+	sec := &(*sections)[secIdx]
+	rendered := fmt.Sprintf("%s = %s", key, val)
+	for i, raw := range sec.lines {
+		if tomlKeyValue(raw) == key {
+			sec.lines[i] = rendered
+			return
+		}
+	}
+	sec.lines = append(sec.lines, rendered)
+}
+
+func removeTOMLKey(sections *[]tomlSection, secName, key string) {
+	for i := range *sections {
+		if (*sections)[i].name != secName {
+			continue
+		}
+		var kept []string
+		for _, raw := range (*sections)[i].lines {
+			if tomlKeyValue(raw) == key {
+				continue
+			}
+			kept = append(kept, raw)
+		}
+		(*sections)[i].lines = kept
+	}
 }
 
 // RenderOSTConfig merges our managed OpenSteamTool keys into an existing opensteamtool.toml
@@ -213,108 +411,6 @@ func StripOSTManagedKeys(existing string) string {
 		return ""
 	}
 	return formatTOMLSections(kept)
-}
-
-func parseTOMLSections(input string) []tomlSection {
-	if strings.TrimSpace(input) == "" {
-		return nil
-	}
-	norm := strings.ReplaceAll(input, "\r\n", "\n")
-	var sections []tomlSection
-	idxByName := make(map[string]int)
-	seenKeys := make(map[string]map[string]bool)
-
-	ensureSec := func(name string) int {
-		if idx, ok := idxByName[name]; ok {
-			return idx
-		}
-		idx := len(sections)
-		sections = append(sections, tomlSection{name: name})
-		idxByName[name] = idx
-		seenKeys[name] = make(map[string]bool)
-		return idx
-	}
-
-	curIdx := -1
-	for _, raw := range strings.Split(norm, "\n") {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "[") && !strings.HasPrefix(trimmed, "[[") {
-			if closeIdx := strings.IndexByte(trimmed, ']'); closeIdx > 1 {
-				secName := strings.TrimSpace(trimmed[1:closeIdx])
-				curIdx = ensureSec(secName)
-				continue
-			}
-		}
-		if curIdx < 0 {
-			curIdx = ensureSec("")
-		}
-		secName := sections[curIdx].name
-		if !strings.HasPrefix(trimmed, "#") {
-			if eq := strings.IndexByte(trimmed, '='); eq > 0 {
-				k := strings.TrimSpace(trimmed[:eq])
-				if seenKeys[secName][k] {
-					// Deduplicate duplicate keys in existing broken TOML.
-					continue
-				}
-				seenKeys[secName][k] = true
-			}
-		}
-		sections[curIdx].lines = append(sections[curIdx].lines, raw)
-	}
-	return sections
-}
-
-func setTOMLKey(sections *[]tomlSection, secName, key, val string) {
-	secIdx := -1
-	for i := range *sections {
-		if (*sections)[i].name == secName {
-			secIdx = i
-			break
-		}
-	}
-	if secIdx < 0 {
-		*sections = append(*sections, tomlSection{name: secName})
-		secIdx = len(*sections) - 1
-	}
-	sec := &(*sections)[secIdx]
-	rendered := fmt.Sprintf("%s = %s", key, val)
-	for i, raw := range sec.lines {
-		trimmed := strings.TrimSpace(raw)
-		if strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		if eq := strings.IndexByte(trimmed, '='); eq > 0 {
-			if strings.TrimSpace(trimmed[:eq]) == key {
-				sec.lines[i] = rendered
-				return
-			}
-		}
-	}
-	sec.lines = append(sec.lines, rendered)
-}
-
-func removeTOMLKey(sections *[]tomlSection, secName, key string) {
-	for i := range *sections {
-		if (*sections)[i].name != secName {
-			continue
-		}
-		var kept []string
-		for _, raw := range (*sections)[i].lines {
-			trimmed := strings.TrimSpace(raw)
-			if !strings.HasPrefix(trimmed, "#") {
-				if eq := strings.IndexByte(trimmed, '='); eq > 0 {
-					if strings.TrimSpace(trimmed[:eq]) == key {
-						continue
-					}
-				}
-			}
-			kept = append(kept, raw)
-		}
-		(*sections)[i].lines = kept
-	}
 }
 
 func formatTOMLSections(sections []tomlSection) string {

@@ -29,7 +29,9 @@ type Engine interface {
 	Apply(ctx context.Context, enabledAppIDs []int) error
 	LatestVersion(ctx context.Context) (string, error)
 	InstalledVersion() string
-	Compatible(ctx context.Context) (bool, string)
+	// Compatible reports whether the engine supports the installed Steam build.
+	// A nil ok means the check could not be performed (offline, unknown files...).
+	Compatible(ctx context.Context) (*bool, string)
 	StartSteam(ctx context.Context, args ...string) error
 	StopSteam(ctx context.Context) error
 	LogTail(n int) []string

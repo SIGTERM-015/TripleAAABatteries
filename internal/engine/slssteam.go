@@ -238,7 +238,19 @@ func (s *SLSsteam) Uninstall(ctx context.Context) error {
 		}
 	}
 	_ = os.Remove(s.templatePath)
-	_ = os.Remove(s.configPath)
+	backup := filepath.Join(s.appDir, "SLSsteam-config.yaml.bak")
+	if orig, err := os.ReadFile(backup); err == nil {
+		_ = writeFileAtomic(s.configPath, orig, 0o644)
+		_ = os.Remove(backup)
+	} else {
+		_ = os.Remove(s.configPath)
+	}
+	if err := restoreManifestBackup(s.steamRoot, s.appDir); err != nil {
+		return err
+	}
+	if err := SetFreeze(s.steamRoot, s.appDir, false); err != nil {
+		return fmt.Errorf("no se pudo desactivar el bloqueo de actualizaciones: %w", err)
+	}
 
 	if s.store != nil {
 		if err := s.store.SetInstalledFiles(map[string]string{}); err != nil {
@@ -252,6 +264,14 @@ func (s *SLSsteam) Uninstall(ctx context.Context) error {
 }
 
 func (s *SLSsteam) Apply(_ context.Context, enabledAppIDs []int) error {
+	if _, err := os.Stat(s.configPath); err == nil {
+		backup := filepath.Join(s.appDir, "SLSsteam-config.yaml.bak")
+		if !fileExists(backup) {
+			if orig, err := os.ReadFile(s.configPath); err == nil {
+				_ = writeFileAtomic(backup, orig, 0o644)
+			}
+		}
+	}
 	tmpl := ""
 	if data, err := os.ReadFile(s.templatePath); err == nil {
 		tmpl = string(data)
@@ -263,40 +283,41 @@ func (s *SLSsteam) Apply(_ context.Context, enabledAppIDs []int) error {
 	return nil
 }
 
-func (s *SLSsteam) Compatible(ctx context.Context) (bool, string) {
+func (s *SLSsteam) Compatible(ctx context.Context) (*bool, string) {
+	yes, no := true, false
 	if !s.Installed() {
-		return false, "SLSsteam no está instalado"
+		return &no, "SLSsteam no está instalado"
 	}
 	if s.steamRoot == "" {
-		return false, "no se encontró Steam"
+		return nil, "no se encontró Steam"
 	}
 	clientPath := filepath.Join(s.steamRoot, "steamrt64", "steamclient.so")
 	localHash, err := sha256File(clientPath)
 	if err != nil {
-		return false, "no se encontró steamrt64/steamclient.so"
+		return nil, "no se encontró steamrt64/steamclient.so"
 	}
 
 	body, status, _, err := httpGetBytes(ctx, s.httpClient, s.updatesYAMLURL)
 	if err != nil || status != http.StatusOK {
-		return false, "no se pudo comprobar"
+		return nil, "no se pudo comprobar"
 	}
 
 	ver := s.InstalledVersion()
 	if ver == "" {
-		return false, "versión instalada desconocida"
+		return &no, "versión instalada desconocida"
 	}
 
 	hashesByVersion := ParseUpdatesYAML(body)
 	allowed, ok := hashesByVersion[ver]
 	if !ok {
-		return false, fmt.Sprintf("la versión %s no aparece en updates.yaml", ver)
+		return &no, fmt.Sprintf("la versión %s no aparece en updates.yaml", ver)
 	}
 	for _, h := range allowed {
 		if strings.EqualFold(h, localHash) {
-			return true, "compatible con tu versión de Steam"
+			return &yes, "compatible con tu versión de Steam"
 		}
 	}
-	return false, "tu versión de Steam aún no está soportada por SLSsteam"
+	return &no, "tu versión de Steam aún no está soportada por SLSsteam"
 }
 
 func (s *SLSsteam) StartSteam(_ context.Context, args ...string) error {
@@ -344,16 +365,12 @@ func (s *SLSsteam) PinSupportedClient(ctx context.Context) error {
 	if status != http.StatusOK {
 		return fmt.Errorf("error descargando manifest fijado de Steam (HTTP %d)", status)
 	}
-	expectedVer, err := steam.ParseManifestVersion(pinnedData)
-	if err != nil {
+	if _, err := steam.ParseManifestVersion(pinnedData); err != nil {
 		return fmt.Errorf("el manifest descargado no es válido: %w", err)
 	}
 
 	if err := writeFileAtomic(manifestPath, pinnedData, 0o644); err != nil {
 		return fmt.Errorf("no se pudo escribir el manifest de Steam: %w", err)
-	}
-	if err := SetFreeze(s.steamRoot, s.appDir, true); err != nil {
-		return fmt.Errorf("no se pudo activar el bloqueo de actualizaciones: %w", err)
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -369,9 +386,13 @@ func (s *SLSsteam) PinSupportedClient(ctx context.Context) error {
 		return fmt.Errorf("falló la actualización controlada de Steam: %w", err)
 	}
 
-	actualVer := steam.BuildVersion(s.steamRoot)
-	if actualVer != expectedVer {
-		return fmt.Errorf("Steam terminó en la compilación %q en lugar de %q", actualVer, expectedVer)
+	// The manifest we wrote is only a request; the proof is the steamclient.so Steam left on disk.
+	ok, detail := s.Compatible(ctx)
+	if ok == nil || !*ok {
+		return fmt.Errorf("Steam no quedó en una versión compatible con SLSsteam (%s)", detail)
+	}
+	if err := SetFreeze(s.steamRoot, s.appDir, true); err != nil {
+		return fmt.Errorf("Steam quedó en la versión compatible, pero falló el bloqueo de actualizaciones: %w", err)
 	}
 	return nil
 }
@@ -492,6 +513,7 @@ func RenderSLSsteamConfig(template string, enabledAppIDs []int) string {
 				if val, ok := scalars[key]; ok {
 					seenScalar[key] = true
 					out = append(out, fmt.Sprintf("%s: %s", key, val))
+					skipIndented = true
 					continue
 				}
 			}

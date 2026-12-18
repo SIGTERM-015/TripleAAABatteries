@@ -350,20 +350,47 @@ func TestSLSsteamCompatible(t *testing.T) {
 	}
 
 	yamlResp = "SafeModeHashes:\n  20261217170016:\n    - " + clientHash + " #steamrt64\n"
-	ok, detail := eng.Compatible(context.Background())
-	if !ok || detail != "compatible con tu versión de Steam" {
-		t.Fatalf("Compatible(match) = (%v, %q), want (true, compatible...)", ok, detail)
+	got, detail := eng.Compatible(context.Background())
+	if got == nil || !*got || detail != "compatible con tu versión de Steam" {
+		t.Fatalf("Compatible(match) = (%v, %q), want (true, compatible...)", got, detail)
 	}
 
 	yamlResp = "SafeModeHashes:\n  20261217170016:\n    - 0000000000000000000000000000000000000000000000000000000000000000\n"
-	ok, _ = eng.Compatible(context.Background())
-	if ok {
-		t.Fatalf("Compatible(mismatch) = true, want false")
+	got, _ = eng.Compatible(context.Background())
+	if got == nil || *got {
+		t.Fatalf("Compatible(mismatch) = %v, want false", got)
 	}
 
 	srv.Close()
-	ok, detail = eng.Compatible(context.Background())
-	if ok || detail != "no se pudo comprobar" {
-		t.Fatalf("Compatible(network error) = (%v, %q), want (false, %q)", ok, detail, "no se pudo comprobar")
+	got, detail = eng.Compatible(context.Background())
+	if got != nil || detail != "no se pudo comprobar" {
+		t.Fatalf("Compatible(network error) = (%v, %q), want (nil, %q)", got, detail, "no se pudo comprobar")
+	}
+}
+
+func TestRenderOSTConfigKeepsMultilineArraysIntact(t *testing.T) {
+	existing := `[family_share]
+enabled = false
+appids = [
+  1,
+  2,
+]
+
+[log]
+level = "debug"
+`
+	got := RenderOSTConfig(existing, []int{10, 20})
+	want := `[family_share]
+enabled = true
+appids = [10, 20]
+
+[log]
+level = "info"
+
+[presence]
+display = "spacewar"
+`
+	if got != want {
+		t.Fatalf("RenderOSTConfig mismatch:\n got: %q\nwant: %q", got, want)
 	}
 }

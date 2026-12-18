@@ -20,9 +20,11 @@ type fakeEngine struct {
 	latestVersion string
 	compatOK      bool
 	compatDetail  string
+	compatUnknown bool
 	appliedIDs    []int
 	logs          []string
 	started       bool
+	startArgs     []string
 	stopped       bool
 	pinned        bool
 	env           *fakeEnv
@@ -50,14 +52,20 @@ func (f *fakeEngine) Apply(_ context.Context, ids []int) error {
 }
 func (f *fakeEngine) LatestVersion(context.Context) (string, error) { return f.latestVersion, nil }
 func (f *fakeEngine) InstalledVersion() string                      { return f.version }
-func (f *fakeEngine) Compatible(context.Context) (bool, string) {
+func (f *fakeEngine) Compatible(context.Context) (*bool, string) {
 	if !f.installed {
-		return false, "SLSsteam no está instalado"
+		no := false
+		return &no, "SLSsteam no está instalado"
 	}
-	return f.compatOK, f.compatDetail
+	if f.compatUnknown {
+		return nil, "no se pudo comprobar"
+	}
+	ok := f.compatOK
+	return &ok, f.compatDetail
 }
-func (f *fakeEngine) StartSteam(context.Context, ...string) error {
+func (f *fakeEngine) StartSteam(_ context.Context, args ...string) error {
 	f.started = true
+	f.startArgs = append([]string(nil), args...)
 	if f.env != nil {
 		f.env.running = true
 		f.env.engineLoaded = true
@@ -142,10 +150,11 @@ func doJSON(t *testing.T, h http.Handler, method, path string, body string) *htt
 	var req *http.Request
 	if body != "" {
 		req = httptest.NewRequest(method, path, bytes.NewBufferString(body))
-		req.Header.Set("Content-Type", "application/json")
 	} else {
 		req = httptest.NewRequest(method, path, nil)
 	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Host = "127.0.0.1:8123"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -336,5 +345,78 @@ func TestAPIErrorsAndStatic(t *testing.T) {
 	}
 	if !strings.Contains(recRoot.Body.String(), "<html") && !strings.Contains(recRoot.Body.String(), "<!doctype html>") && !strings.Contains(recRoot.Body.String(), "<!DOCTYPE html>") {
 		t.Fatalf("GET / did not return HTML content")
+	}
+}
+
+func TestRequireLocalRequestRejectsForeignOrigins(t *testing.T) {
+	h, _, _ := newTestServer(t)
+
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		header map[string]string
+		want   int
+	}{
+		{"local get ok", http.MethodGet, "/api/status", map[string]string{"Host": "127.0.0.1:8123"}, http.StatusOK},
+		{"foreign host", http.MethodGet, "/api/status", map[string]string{"Host": "evil.example:8123"}, http.StatusForbidden},
+		{"foreign origin", http.MethodPost, "/api/freeze", map[string]string{"Host": "127.0.0.1:8123", "Origin": "http://evil.example", "Content-Type": "text/plain"}, http.StatusForbidden},
+		{"text plain post", http.MethodPost, "/api/freeze", map[string]string{"Host": "127.0.0.1:8123", "Content-Type": "text/plain"}, http.StatusUnsupportedMediaType},
+		{"same origin post", http.MethodPost, "/api/freeze", map[string]string{"Host": "127.0.0.1:8123", "Origin": "http://127.0.0.1:8123", "Content-Type": "application/json"}, http.StatusOK},
+	}
+	for _, tc := range cases {
+		body := ""
+		if tc.method == http.MethodPost {
+			body = `{"enabled":true}`
+		}
+		req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(body))
+		for k, v := range tc.header {
+			if k == "Host" {
+				req.Host = v
+				continue
+			}
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d (%s)", tc.name, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+}
+
+func TestUnknownCompatibilityStaysUnknown(t *testing.T) {
+	h, eng, _ := newTestServer(t)
+	eng.installed = true
+	eng.version = "20261217170016"
+	eng.compatUnknown = true
+
+	rec := doJSON(t, h, http.MethodGet, "/api/status", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
+	}
+	st := decodeStatus(t, rec)
+	if st.Engine.Compatible != nil {
+		t.Fatalf("Compatible = %v, want nil when the check could not run", *st.Engine.Compatible)
+	}
+}
+
+func TestPlayWhenSteamNotLoadedStartsItWithGameURI(t *testing.T) {
+	h, eng, env := newTestServer(t)
+	eng.installed = true
+	eng.version = "20261217170016"
+	eng.compatOK = true
+	env.running = true
+	env.engineLoaded = false
+
+	rec := doJSON(t, h, http.MethodPost, "/api/games/1422450/play", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST play = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if len(eng.startArgs) != 1 || eng.startArgs[0] != "steam://rungameid/1422450" {
+		t.Fatalf("start args = %v, want [steam://rungameid/1422450]", eng.startArgs)
+	}
+	if env.openedGame != 0 {
+		t.Fatalf("openedGame = %d, want 0 (URI must be handed to the engine-launched Steam)", env.openedGame)
 	}
 }

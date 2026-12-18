@@ -246,9 +246,10 @@ type App struct {
 	cacheMu         sync.Mutex
 	cacheTTL        time.Duration
 	latestVer       string
+	latestChecked   bool
 	latestCheckedAt time.Time
 	compatKey       string
-	compatOK        bool
+	compatOK        *bool
 	compatDetail    string
 	compatCheckedAt time.Time
 }
@@ -299,13 +300,17 @@ func NewWithDeps(platform, appDir string, eng engine.Engine, env Environment) (*
 func (a *App) invalidateCache() {
 	a.cacheMu.Lock()
 	defer a.cacheMu.Unlock()
+	a.latestChecked = false
 	a.latestCheckedAt = time.Time{}
+	a.compatKey = ""
+	a.compatOK = nil
+	a.compatDetail = ""
 	a.compatCheckedAt = time.Time{}
 }
 
 func (a *App) getLatestVersion(ctx context.Context) string {
 	a.cacheMu.Lock()
-	if a.cacheTTL > 0 && time.Since(a.latestCheckedAt) < a.cacheTTL && a.latestVer != "" {
+	if a.cacheTTL > 0 && time.Since(a.latestCheckedAt) < a.cacheTTL && a.latestChecked {
 		v := a.latestVer
 		a.cacheMu.Unlock()
 		return v
@@ -313,21 +318,26 @@ func (a *App) getLatestVersion(ctx context.Context) string {
 	a.cacheMu.Unlock()
 
 	v, err := a.engine.LatestVersion(ctx)
-	if err != nil {
-		return ""
-	}
 
 	a.cacheMu.Lock()
-	a.latestVer = v
+	if err == nil {
+		a.latestVer = v
+	}
+	a.latestChecked = true
 	a.latestCheckedAt = time.Now()
+	if err == nil {
+		a.cacheMu.Unlock()
+		return v
+	}
 	a.cacheMu.Unlock()
-	return v
+	return ""
 }
 
-func (a *App) getCompatibility(ctx context.Context, engineVer, steamBuild string) (bool, string) {
+func (a *App) getCompatibility(ctx context.Context, engineVer, steamBuild string) (*bool, string) {
 	key := engineVer + "|" + steamBuild
 	a.cacheMu.Lock()
-	if a.cacheTTL > 0 && a.compatKey == key && time.Since(a.compatCheckedAt) < a.cacheTTL {
+	cached := a.compatOK != nil && a.compatKey == key && a.cacheTTL > 0 && time.Since(a.compatCheckedAt) < a.cacheTTL
+	if cached {
 		ok, detail := a.compatOK, a.compatDetail
 		a.cacheMu.Unlock()
 		return ok, detail
@@ -337,13 +347,12 @@ func (a *App) getCompatibility(ctx context.Context, engineVer, steamBuild string
 	ok, detail := a.engine.Compatible(ctx)
 
 	a.cacheMu.Lock()
-	// Do not cache transient network failures for long.
-	if detail != "no se pudo comprobar" {
+	if ok != nil {
 		a.compatKey = key
-		a.compatOK = ok
-		a.compatDetail = detail
-		a.compatCheckedAt = time.Now()
 	}
+	a.compatOK = ok
+	a.compatDetail = detail
+	a.compatCheckedAt = time.Now()
 	a.cacheMu.Unlock()
 	return ok, detail
 }
@@ -384,7 +393,7 @@ func (a *App) Status(ctx context.Context) Status {
 	detail := ""
 	if installed {
 		ok, msg := a.getCompatibility(ctx, instVer, steamBuild)
-		compatPtr = &ok
+		compatPtr = ok
 		detail = msg
 	} else {
 		_, msg := a.engine.Compatible(ctx)
@@ -642,26 +651,10 @@ func (a *App) PlayGame(ctx context.Context, appID int) (Status, error) {
 		if err := a.engine.Apply(ctx, a.store.EnabledAppIDs()); err != nil {
 			return Status{}, err
 		}
-		if err := a.engine.StartSteam(ctx); err != nil {
+		if err := a.engine.StartSteam(ctx, fmt.Sprintf("steam://rungameid/%d", appID)); err != nil {
 			return Status{}, err
 		}
-		// Give Steam a moment to come up before handing it the rungameid URI.
-		deadline := time.NewTimer(3 * time.Second)
-		ticker := time.NewTicker(200 * time.Millisecond)
-		for !a.env.IsSteamRunning() {
-			select {
-			case <-ctx.Done():
-				deadline.Stop()
-				ticker.Stop()
-				return Status{}, ctx.Err()
-			case <-deadline.C:
-				goto openNow
-			case <-ticker.C:
-			}
-		}
-	openNow:
-		deadline.Stop()
-		ticker.Stop()
+		return a.Status(ctx), nil
 	}
 
 	if err := a.env.OpenGame(appID); err != nil {
@@ -696,7 +689,10 @@ func (a *App) Downgrade(ctx context.Context) (Status, error) {
 	if !a.engine.Installed() {
 		return Status{}, fmt.Errorf("instala %s antes de cambiar la versión de Steam", a.engine.Name())
 	}
-	if err := a.engine.PinSupportedClient(ctx); err != nil {
+	// Long-running client pinning must survive the browser closing or reloading the page.
+	opCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
+	defer cancel()
+	if err := a.engine.PinSupportedClient(opCtx); err != nil {
 		return Status{}, err
 	}
 	a.invalidateCache()

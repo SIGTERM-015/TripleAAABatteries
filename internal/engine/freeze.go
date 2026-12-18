@@ -202,3 +202,26 @@ func stripFreezeLines(existing string) string {
 	}
 	return strings.Join(out, "\n") + "\n"
 }
+
+// restoreManifestBackup puts back the Steam client manifest saved before a downgrade, if any,
+// and removes the backup. It is a no-op when no backup exists (never downgraded, or Windows
+// where the client is downgraded through -overridepackageurl instead of a local manifest).
+func restoreManifestBackup(steamRoot, appDir string) error {
+	if steamRoot == "" {
+		return nil
+	}
+	backupPath := filepath.Join(appDir, "steam_client_steamrt64.manifest.bak")
+	data, err := os.ReadFile(backupPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("no se pudo leer el respaldo del manifest de Steam: %w", err)
+	}
+	manifestPath := filepath.Join(steamRoot, "package", "steam_client_steamrt64.manifest")
+	if err := writeFileAtomic(manifestPath, data, 0o644); err != nil {
+		return fmt.Errorf("no se pudo restaurar el manifest de Steam: %w", err)
+	}
+	_ = os.Remove(backupPath)
+	return nil
+}

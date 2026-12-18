@@ -181,6 +181,13 @@ func (o *OST) Uninstall(ctx context.Context) error {
 		}
 	}
 
+	if err := restoreManifestBackup(o.steamRoot, o.appDir); err != nil {
+		return err
+	}
+	if err := SetFreeze(o.steamRoot, o.appDir, false); err != nil {
+		return fmt.Errorf("no se pudo desactivar el bloqueo de actualizaciones: %w", err)
+	}
+
 	cfgPath := filepath.Join(o.steamRoot, "opensteamtool.toml")
 	if data, err := os.ReadFile(cfgPath); err == nil {
 		remaining := StripOSTManagedKeys(string(data))
@@ -220,31 +227,32 @@ func (o *OST) Apply(_ context.Context, enabledAppIDs []int) error {
 	return nil
 }
 
-func (o *OST) Compatible(ctx context.Context) (bool, string) {
+func (o *OST) Compatible(ctx context.Context) (*bool, string) {
+	yes, no := true, false
 	if !o.Installed() {
-		return false, "OpenSteamTool no está instalado"
+		return &no, "OpenSteamTool no está instalado"
 	}
 	clientHash, err := sha256File(filepath.Join(o.steamRoot, "steamclient64.dll"))
 	if err != nil {
-		return false, "no se encontró steamclient64.dll"
+		return nil, "no se encontró steamclient64.dll"
 	}
 	uiHash, err := sha256File(filepath.Join(o.steamRoot, "steamui.dll"))
 	if err != nil {
-		return false, "no se encontró steamui.dll"
+		return nil, "no se encontró steamui.dll"
 	}
 
 	clientOK, clientNetErr := o.patternExists(ctx, "steamclient", clientHash)
 	if clientNetErr {
-		return false, "no se pudo comprobar"
+		return nil, "no se pudo comprobar"
 	}
 	uiOK, uiNetErr := o.patternExists(ctx, "steamui", uiHash)
 	if uiNetErr {
-		return false, "no se pudo comprobar"
+		return nil, "no se pudo comprobar"
 	}
 	if clientOK && uiOK {
-		return true, "compatible con tu versión de Steam"
+		return &yes, "compatible con tu versión de Steam"
 	}
-	return false, "tu versión de Steam aún no está soportada por OpenSteamTool"
+	return &no, "tu versión de Steam aún no está soportada por OpenSteamTool"
 }
 
 func (o *OST) patternExists(ctx context.Context, component, sha string) (ok bool, netErr bool) {
@@ -299,21 +307,30 @@ func (o *OST) PinSupportedClient(ctx context.Context) error {
 		return err
 	}
 
+	// Patterns are cheap to check (one small GET per candidate); only for the newest
+	// candidate that has them do we walk the SteamTracking history to find its manifest.
 	var target OSTBuildEntry
-	var manifest []byte
+	foundPatterns := false
 	for _, cand := range candidates {
 		cOK, cNet := o.patternExists(ctx, "steamclient", cand.SteamClientHash)
 		uOK, uNet := o.patternExists(ctx, "steamui", cand.SteamUIHash)
 		if cNet || uNet || !cOK || !uOK {
 			continue
 		}
-		mBytes, err := FindWin64Manifest(ctx, o.httpClient, o.commitsURL, o.rawBaseURL, cand.Build)
-		if err != nil {
-			continue
-		}
 		target = cand
-		manifest = mBytes
+		foundPatterns = true
 		break
+	}
+	if !foundPatterns {
+		return errors.New("no se encontró ninguna versión estable de Steam con patrones publicados para OpenSteamTool")
+	}
+	index, err := FetchWin64ManifestIndex(ctx, o.httpClient, o.commitsURL, o.rawBaseURL, 6)
+	if err != nil {
+		return err
+	}
+	manifest, err := FetchWin64Manifest(ctx, o.httpClient, o.rawBaseURL, index, target.Build)
+	if err != nil {
+		return err
 	}
 	if len(manifest) == 0 {
 		return errors.New("no se encontró ninguna versión estable de Steam con patrones y manifest disponibles")

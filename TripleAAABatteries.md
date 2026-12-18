@@ -1,4 +1,4 @@
-# A La Vez — spec
+# TripleAAABatteries — spec
 
 A small cross-platform app that makes it very easy for Steam Family members to play the
 same shared game **at the same time** (Steam normally locks a shared licence to one player).
@@ -38,7 +38,7 @@ server's lock/stop notices.
     (`https://github.com/AceSLS/SLSsteam/releases/download/<tag>/SLSsteam-x86_64-Any-release.7z`),
     extract 7z with pure-Go `github.com/bodgit/sevenzip`; pack contains `bin/SLSsteam.so` and
     `res/config.yaml`.
-  - Install: copy `bin/SLSsteam.so` → `~/.local/share/a-la-vez/engine/SLSsteam.so`.
+  - Install: copy `bin/SLSsteam.so` → `~/.local/share/TripleAAABatteries/engine/SLSsteam.so`.
   - Config: `~/.config/SLSsteam/config.yaml` (honours `XDG_CONFIG_HOME`). SLSsteam embeds a default
     template and hot-reloads this file. We write a COMPLETE file (every key explicit, because code
     defaults differ from the template: `DisableFamilyShareLock` and `API` default to true in code):
@@ -47,7 +47,7 @@ server's lock/stop notices.
     `API: no`, `NotifyInit: yes`, `SafeMode: yes`, `WarnHashMissmatch: no`, `LogLevels: 0xff`.
     Do NOT put family-shared games in `AdditionalApps`.
   - Launch: Steam must be fully closed. Run
-    `LD_AUDIT="$HOME/.local/share/a-la-vez/engine/SLSsteam.so" /usr/bin/steam [args]`.
+    `LD_AUDIT="$HOME/.local/share/TripleAAABatteries/engine/SLSsteam.so" /usr/bin/steam [args]`.
   - Status: `~/.SLSsteam.log` (truncated each start). First line `SLSsteam ... loading in steam (<pid>)`.
     Success marker strings: `initialized` / `Loaded successfully`. Failure: `Failed to find all
     patterns! Aborting...`, `Unknown steamclient.so hash! Aborting...` (SafeMode).
@@ -84,7 +84,7 @@ server's lock/stop notices.
 ## Layout
 
 ```
-go.mod                      module github.com/SIGTERM-015/a-la-vez
+go.mod                      module github.com/SIGTERM-015/TripleAAABatteries
 main.go                     flags: default = serve UI + open browser; --no-open; --port N; version
 internal/app/types.go       JSON API types (the contract, see below)
 internal/app/app.go         App: holds config + engines; methods used by HTTP handlers
@@ -148,7 +148,7 @@ Errors: HTTP 4xx/5xx with `{ "error": "mensaje en español" }`.
 
 ## App config (persisted)
 
-`<userConfigDir>/a-la-vez/config.json` (os.UserConfigDir):
+`<userConfigDir>/TripleAAABatteries/config.json` (os.UserConfigDir):
 ```json
 { "enabledAppIds": [1234, 5678], "engineVersion": "1.5.8", "installedFiles": {"path": "sha256"} }
 ```
@@ -160,5 +160,5 @@ or engine dir.
 Single page, Spanish, no build step, no external JS/CSS libraries (fonts via system stack or one
 Google Fonts link with graceful fallback). Visual direction: warm dark, confident, big toggle per
 game, clear "Todo listo / Falta un paso" hero state, one primary action button ("Reiniciar Steam con
-A La Vez"). Show Steam build + engine version + compatibility pill; games list with toggles; freeze
+TripleAAABatteries"). Show Steam build + engine version + compatibility pill; games list with toggles; freeze
 toggle; "Restaurar Steam" (uninstall); logs drawer.

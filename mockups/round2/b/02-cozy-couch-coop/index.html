@@ -1,0 +1,1555 @@
+<!--
+  Mockup 02 — Salón Nocturno (Editorial Cálido / Co-op en Familia)
+  Atmósfera cálida nocturna en tonos ciruela-espresso con coral luminoso, serif expresiva (Fraunces)
+  y tarjetas de juegos en cuadrícula tipo librería de sofá para quitarle toda fricción técnica.
+-->
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TripleAAABatteries — Salón Nocturno</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --bg: #131018;
+      --bg-glow-1: rgba(255, 114, 82, 0.14);
+      --bg-glow-2: rgba(139, 92, 246, 0.12);
+      --surface: #1C1724;
+      --surface-2: #241E2E;
+      --surface-hover: #2A2336;
+      --border: rgba(255, 244, 232, 0.09);
+      --border-strong: rgba(255, 244, 232, 0.17);
+
+      --cream: #FAF3EA;
+      --muted: #B7ABC2;
+      --faded: #827690;
+
+      --coral: #FF7252;
+      --coral-bright: #FF896E;
+      --coral-soft: rgba(255, 114, 82, 0.15);
+      --mint: #5DE4B2;
+      --mint-soft: rgba(93, 228, 178, 0.14);
+      --gold: #F8C156;
+      --gold-soft: rgba(248, 193, 86, 0.13);
+      --rose: #F46A7D;
+      --rose-soft: rgba(244, 106, 125, 0.13);
+
+      --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+      --r-sm: 10px;
+      --r-md: 16px;
+      --r-lg: 24px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(640px 420px at 14% 0%, var(--bg-glow-1), transparent 70%),
+        radial-gradient(580px 400px at 90% 8%, var(--bg-glow-2), transparent 72%),
+        var(--bg);
+      color: var(--cream);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.52;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: 84px;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+    .mono { font-family: var(--font-mono); }
+
+    :focus-visible {
+      outline: 2px solid var(--coral-bright);
+      outline-offset: 3px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 26px 28px 40px;
+    }
+
+    /* Header */
+    .masthead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-emblem {
+      width: 40px;
+      height: 40px;
+      border-radius: 13px;
+      background: linear-gradient(145deg, var(--coral), #D94B64);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 22px rgba(255, 114, 82, 0.28);
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-serif);
+      font-weight: 600;
+      font-size: 21px;
+      letter-spacing: -0.02em;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--cream);
+    }
+
+    .status-pill[data-tone="ready"] {
+      background: var(--mint-soft);
+      border-color: rgba(93, 228, 178, 0.35);
+      color: var(--mint);
+    }
+    .status-pill[data-tone="acting"] {
+      background: var(--gold-soft);
+      border-color: rgba(248, 193, 86, 0.35);
+      color: var(--gold);
+    }
+    .status-pill[data-tone="waiting"] {
+      background: rgba(255, 244, 232, 0.05);
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    /* Split Editorial Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
+      gap: 24px;
+      padding: 32px;
+      border-radius: var(--r-lg);
+      background:
+        linear-gradient(145deg, rgba(255, 114, 82, 0.09) 0%, rgba(28, 23, 36, 0.96) 52%),
+        var(--surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.36);
+      margin-bottom: 24px;
+      align-items: center;
+    }
+
+    .hero[data-tone="ready"] {
+      background:
+        linear-gradient(145deg, rgba(93, 228, 178, 0.11) 0%, rgba(28, 23, 36, 0.96) 52%),
+        var(--surface);
+      border-color: rgba(93, 228, 178, 0.25);
+    }
+
+    .hero-eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--coral-bright);
+      margin-bottom: 10px;
+    }
+    .hero[data-tone="ready"] .hero-eyebrow { color: var(--mint); }
+    .hero[data-tone="acting"] .hero-eyebrow { color: var(--gold); }
+
+    .hero-headline {
+      margin: 0 0 12px;
+      font-family: var(--font-serif);
+      font-size: clamp(2rem, 3.4vw, 3rem);
+      font-weight: 600;
+      line-height: 1.06;
+      letter-spacing: -0.025em;
+      color: var(--cream);
+    }
+
+    .hero-sub {
+      margin: 0 0 24px;
+      font-size: 15.5px;
+      color: var(--muted);
+      max-width: 48ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    /* Hero right card: Environment */
+    .env-card {
+      background: rgba(15, 12, 20, 0.62);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .env-card-title {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--faded);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .env-list {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .env-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--border);
+    }
+    .env-item:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .env-item dt {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .env-item dd {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--cream);
+      text-align: right;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .compat-badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .compat-badge[data-compat="yes"] { background: var(--mint-soft); color: var(--mint); }
+    .compat-badge[data-compat="no"] { background: var(--rose-soft); color: var(--rose); }
+    .compat-badge[data-compat="unknown"] { background: var(--gold-soft); color: var(--gold); }
+
+    /* Problems Banner */
+    .problems-banner {
+      background: linear-gradient(90deg, rgba(248, 193, 86, 0.14), rgba(248, 193, 86, 0.05));
+      border: 1px solid rgba(248, 193, 86, 0.34);
+      border-radius: var(--r-md);
+      padding: 16px 20px;
+      margin-bottom: 26px;
+    }
+    .problems-title {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--gold);
+    }
+    .problems-list {
+      margin: 0;
+      padding-left: 18px;
+      color: #FDE7B8;
+      font-size: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* Buttons */
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 600;
+      padding: 12px 22px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      line-height: 1.1;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.52; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--coral-bright), var(--coral));
+      color: #1A0E12;
+      box-shadow: 0 8px 24px rgba(255, 114, 82, 0.32);
+    }
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 10px 28px rgba(255, 114, 82, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .hero[data-tone="ready"] .btn-primary {
+      background: linear-gradient(135deg, #7EF0C6, var(--mint));
+      color: #0B1F19;
+      box-shadow: 0 8px 24px rgba(93, 228, 178, 0.28);
+    }
+
+    .btn-soft {
+      background: rgba(255, 244, 232, 0.07);
+      color: var(--cream);
+      border-color: var(--border-strong);
+    }
+    .btn-soft:hover:not(:disabled) { background: rgba(255, 244, 232, 0.13); }
+
+    .btn-sm { padding: 8px 15px; font-size: 13px; }
+
+    .btn-play {
+      background: var(--mint-soft);
+      color: var(--mint);
+      border-color: rgba(93, 228, 178, 0.3);
+      padding: 7px 14px;
+      font-size: 13px;
+    }
+    .btn-play:hover:not(:disabled) {
+      background: var(--mint);
+      color: #0B1F19;
+    }
+
+    .btn-danger {
+      background: var(--rose-soft);
+      color: var(--rose);
+      border-color: rgba(244, 106, 125, 0.32);
+    }
+    .btn-danger:hover:not(:disabled) { background: rgba(244, 106, 125, 0.22); }
+
+    .btn-danger-solid {
+      background: var(--rose);
+      color: #1E080D;
+    }
+
+    /* Section Header */
+    .section { margin-bottom: 34px; }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .section-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-left: 10px;
+    }
+
+    .toolbar-right {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .input {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 9px 15px;
+      color: var(--cream);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      min-width: 0;
+    }
+    .input::placeholder { color: var(--faded); }
+    .input-appid { width: 222px; font-family: var(--font-mono); font-size: 12.5px; }
+    .input-filter { width: 240px; }
+
+    .add-form {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* 2-Column Games Grid */
+    .games-grid {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .game-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      padding: 16px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+    }
+    .game-card:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .game-card[data-enabled="true"] {
+      border-color: rgba(255, 114, 82, 0.36);
+      background: linear-gradient(120deg, rgba(255, 114, 82, 0.08), var(--surface) 58%);
+    }
+
+    .game-art {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-serif);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--cream);
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .game-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .game-name {
+      display: block;
+      font-size: 15.5px;
+      font-weight: 600;
+      color: var(--cream);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .game-meta {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--faded);
+    }
+
+    .game-state {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .game-state[data-state="shared"] { background: var(--coral-soft); color: var(--coral-bright); }
+    .game-state[data-state="library"] { background: rgba(255,244,232,0.06); color: var(--muted); }
+    .game-state[data-state="uninstalled"] { background: transparent; border: 1px dashed var(--border-strong); color: var(--faded); }
+
+    .game-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Cozy Pill Switch */
+    .switch {
+      position: relative;
+      display: inline-flex;
+      cursor: pointer;
+    }
+    .switch input {
+      position: absolute;
+      opacity: 0;
+      width: 50px;
+      height: 28px;
+      margin: 0;
+      cursor: pointer;
+    }
+    .switch-track {
+      width: 50px;
+      height: 28px;
+      border-radius: 999px;
+      background: #30283D;
+      border: 1px solid var(--border-strong);
+      position: relative;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #E7DEEE;
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
+    }
+    .switch input:checked + .switch-track {
+      background: var(--coral);
+      border-color: var(--coral-bright);
+    }
+    .switch input:checked + .switch-track::after {
+      transform: translateX(22px);
+      background: #FFFDF9;
+    }
+    .switch input:focus-visible + .switch-track {
+      outline: 2px solid var(--coral-bright);
+      outline-offset: 3px;
+    }
+
+    .empty-box {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--r-md);
+      padding: 40px 24px;
+      text-align: center;
+    }
+    .empty-title { margin: 0 0 6px; font-family: var(--font-serif); font-size: 19px; }
+    .empty-hint { margin: 0; color: var(--muted); font-size: 14px; }
+
+    /* Settings 2x2 Grid */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .card-danger {
+      border-color: rgba(244, 106, 125, 0.28);
+      background: linear-gradient(145deg, rgba(244, 106, 125, 0.06), var(--surface) 60%);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .card-title {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 244, 232, 0.07);
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .card-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .card-note {
+      margin: 6px 0 0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--faded);
+      word-break: break-word;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .confirm-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: rgba(244, 106, 125, 0.1);
+      border: 1px solid rgba(244, 106, 125, 0.3);
+    }
+    .confirm-inline span { font-size: 13px; color: #FFBAC4; font-weight: 600; }
+
+    /* Logs & Footer */
+    .footer-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-md);
+      padding: 16px 20px;
+    }
+
+    .logs-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .logs-pre {
+      margin: 14px 0 0;
+      padding: 14px 16px;
+      border-radius: var(--r-sm);
+      background: #0E0B12;
+      border: 1px solid var(--border);
+      color: #D7CCE2;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+
+    .footer-meta {
+      margin-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--faded);
+    }
+
+    /* Toasts */
+    .toast-region {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 900;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 360px;
+    }
+    .toast {
+      background: #261F31;
+      color: var(--cream);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 13.5px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .toast[data-kind="ok"] { border-color: rgba(93, 228, 178, 0.45); }
+    .toast[data-kind="error"] { border-color: rgba(244, 106, 125, 0.55); }
+    .toast-close {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    /* Demo Switcher */
+    .demo-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 800;
+      background: rgba(28, 23, 36, 0.92);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      max-width: calc(100vw - 20px);
+      overflow-x: auto;
+    }
+    .demo-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--coral-bright);
+      padding: 0 8px 0 6px;
+      white-space: nowrap;
+    }
+    .demo-btn {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .demo-btn:hover { color: var(--cream); background: rgba(255,255,255,0.07); }
+    .demo-btn[data-active="true"] { background: var(--coral); color: #1A0E12; font-weight: 700; }
+    .demo-sep { width: 1px; height: 16px; background: var(--border-strong); margin: 0 3px; flex-shrink: 0; }
+
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; padding: 24px; }
+      .games-grid, .settings-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .page { padding: 16px 14px 36px; }
+      .masthead { flex-direction: column; align-items: flex-start; }
+      .toolbar-right, .add-form { width: 100%; }
+      .input-filter, .input-appid { flex: 1; width: auto; }
+      .game-card { padding: 14px; }
+      .game-art { width: 40px; height: 40px; font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="4" y="6" width="14" height="12" rx="3" stroke="#1A0E12" stroke-width="2.2"/>
+            <path d="M20 10v4" stroke="#1A0E12" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M8.5 10v4M11 10v4M13.5 10v4" stroke="#1A0E12" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <span class="brand-name">TripleAAABatteries</span>
+      </div>
+
+      <div id="status-pill" class="status-pill" data-tone="waiting" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-pill-text">Listo cuando tú</span>
+      </div>
+    </header>
+
+    <main>
+      <section id="hero" class="hero" data-tone="waiting" aria-labelledby="hero-headline">
+        <div>
+          <div id="hero-eyebrow" class="hero-eyebrow">Familia Steam en simultáneo</div>
+          <h1 id="hero-headline" class="hero-headline">Abre Steam con TripleAAABatteries</h1>
+          <p id="hero-sub" class="hero-sub">Tienes 2 juegos activados. Abre Steam desde aquí para entrar.</p>
+          <div class="hero-actions">
+            <button id="hero-primary" type="button" class="btn btn-primary">Abrir Steam con TripleAAABatteries</button>
+            <button id="hero-secondary" type="button" class="btn btn-soft" hidden></button>
+          </div>
+        </div>
+
+        <aside class="env-card" aria-label="Estado del entorno">
+          <div class="env-card-title">
+            <span>Entorno local</span>
+            <span class="mono">127.0.0.1</span>
+          </div>
+          <dl class="env-list">
+            <div class="env-item">
+              <dt>Steam</dt>
+              <dd id="meta-steam" class="tabular">—</dd>
+            </div>
+            <div class="env-item">
+              <dt>Motor</dt>
+              <dd id="meta-engine" class="tabular">—</dd>
+            </div>
+            <div class="env-item">
+              <dt>Compatibilidad</dt>
+              <dd>
+                <span id="meta-compat" class="compat-badge" data-compat="yes">Compatible</span>
+              </dd>
+            </div>
+          </dl>
+        </aside>
+      </section>
+
+      <section id="section-problems" class="problems-banner" aria-labelledby="problems-heading" hidden>
+        <h2 id="problems-heading" class="problems-title">Atención necesaria</h2>
+        <ul id="problems-list" class="problems-list"></ul>
+      </section>
+
+      <section id="section-games" class="section" aria-labelledby="games-heading">
+        <div class="section-head">
+          <div>
+            <h2 id="games-heading" class="section-title" style="display:inline">Juegos</h2>
+            <span id="games-count" class="section-sub tabular"></span>
+          </div>
+
+          <div class="toolbar-right">
+            <div id="games-filter-wrap" hidden>
+              <label for="games-filter" class="sr-only">Filtrar juegos</label>
+              <input id="games-filter" type="search" placeholder="Filtrar por nombre o AppID…" class="input input-filter">
+            </div>
+
+            <form id="add-game-form" class="add-form" novalidate>
+              <label for="add-appid-input" class="sr-only">Añadir juego por AppID</label>
+              <input id="add-appid-input" type="text" inputmode="numeric" autocomplete="off" placeholder="Añadir juego por AppID" class="input input-appid tabular">
+              <button id="add-appid-btn" type="submit" class="btn btn-soft btn-sm">Añadir</button>
+            </form>
+          </div>
+        </div>
+
+        <ul id="games-list" class="games-grid"></ul>
+
+        <div id="games-empty" class="empty-box" hidden>
+          <p id="games-empty-title" class="empty-title">No hay juegos detectados todavía</p>
+          <p id="games-empty-hint" class="empty-hint">Instala un juego en Steam o añade su AppID arriba para marcarlo como compartido.</p>
+        </div>
+      </section>
+
+      <section id="section-settings" class="section" aria-labelledby="settings-heading">
+        <div class="section-head">
+          <h2 id="settings-heading" class="section-title">Ajustes</h2>
+        </div>
+
+        <div class="settings-grid">
+          <article class="card">
+            <div class="card-top">
+              <div>
+                <h3 class="card-title">Bloquear actualizaciones de Steam</h3>
+                <p class="card-desc">Evita que Steam se actualice solo y deje de ser compatible con el motor instalado.</p>
+              </div>
+              <label class="switch">
+                <input id="freeze-toggle" type="checkbox" role="switch" aria-label="Bloquear actualizaciones de Steam">
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <h3 class="card-title">
+                <span id="engine-card-title">Motor · SLSsteam</span>
+                <span id="engine-license" class="tag tabular">AGPL-3.0</span>
+              </h3>
+              <p id="engine-card-version" class="card-desc tabular"></p>
+              <p id="engine-card-detail" class="card-note"></p>
+            </div>
+            <div class="card-actions">
+              <button id="engine-install-btn" type="button" class="btn btn-primary btn-sm" hidden>Instalar motor</button>
+              <button id="engine-update-btn" type="button" class="btn btn-primary btn-sm" hidden>Actualizar motor</button>
+              <button id="engine-apply-btn" type="button" class="btn btn-soft btn-sm">Aplicar de nuevo</button>
+            </div>
+          </article>
+
+          <article class="card">
+            <div>
+              <h3 class="card-title">Usar Steam compatible</h3>
+              <p class="card-desc">Descarga la última versión de Steam soportada por el motor y activa el bloqueo de actualizaciones. Puede tardar varios minutos.</p>
+            </div>
+            <div class="card-actions">
+              <button id="downgrade-btn" type="button" class="btn btn-soft btn-sm">Cambiar a la versión compatible</button>
+            </div>
+          </article>
+
+          <article class="card card-danger">
+            <div>
+              <h3 class="card-title">Restaurar Steam</h3>
+              <p class="card-desc">Retira los archivos del motor y deja Steam como estaba antes. Tus juegos y partidas guardadas no se tocan.</p>
+            </div>
+            <div class="card-actions">
+              <button id="uninstall-btn" type="button" class="btn btn-danger btn-sm">Restaurar Steam</button>
+              <div id="uninstall-confirm" class="confirm-inline" hidden>
+                <span>¿Quitar el motor ahora?</span>
+                <button id="uninstall-confirm-yes" type="button" class="btn btn-danger-solid btn-sm">Sí, restaurar</button>
+                <button id="uninstall-confirm-no" type="button" class="btn btn-soft btn-sm">Cancelar</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="footer-card">
+        <div class="logs-head">
+          <button id="logs-toggle" type="button" class="btn btn-soft btn-sm" aria-expanded="false" aria-controls="logs-panel">
+            <span id="logs-toggle-label">Ver registro</span>
+          </button>
+          <button id="logs-refresh" type="button" class="btn btn-soft btn-sm" hidden>Actualizar</button>
+        </div>
+        <pre id="logs-panel" class="logs-pre tabular" hidden></pre>
+      </div>
+
+      <div class="footer-meta">
+        <span>Motor: SLSsteam (Linux) / OpenSteamTool (Windows) · proyecto independiente, no afiliado a Valve</span>
+        <span id="app-version" class="mono tabular">v0.1.1 · linux</span>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <nav class="demo-bar" aria-label="Selector de estados">
+    <span class="demo-tag">ESTADOS</span>
+    <button type="button" class="demo-btn" data-preset="a">(a) Sin motor</button>
+    <button type="button" class="demo-btn" data-preset="b">(b) Incompatible</button>
+    <button type="button" class="demo-btn" data-preset="c">(c) Steam sin motor</button>
+    <button type="button" class="demo-btn" data-preset="d">(d) Listo</button>
+    <button type="button" class="demo-btn" data-preset="e" data-active="true">(e) Steam cerrado</button>
+    <span class="demo-sep" aria-hidden="true"></span>
+    <button type="button" class="demo-btn" id="demo-toggle-steam">Steam ON/OFF</button>
+    <button type="button" class="demo-btn" id="demo-toggle-games">0 / 2 juegos</button>
+    <button type="button" class="demo-btn" id="demo-toggle-empty">Vacío</button>
+    <button type="button" class="demo-btn" id="demo-error">Error</button>
+  </nav>
+
+  <script>
+    "use strict";
+
+    const DEFAULT_GAMES = [
+      { appid: 1422450, name: "Deadlock", installed: true, enabled: true },
+      { appid: 1245620, name: "ELDEN RING", installed: true, enabled: true },
+      { appid: 1145360, name: "Hades", installed: true, enabled: false },
+      { appid: 413150, name: "Stardew Valley", installed: true, enabled: false },
+      { appid: 1086940, name: "Baldur's Gate 3", installed: true, enabled: false },
+      { appid: 367520, name: "Hollow Knight", installed: true, enabled: false },
+      { appid: 553850, name: "HELLDIVERS 2", installed: false, enabled: false }
+    ];
+
+    const ART_GRADIENTS = [
+      "linear-gradient(135deg, #6E3342, #361B2E)",
+      "linear-gradient(135deg, #5F4526, #2B2118)",
+      "linear-gradient(135deg, #2C4B52, #182930)",
+      "linear-gradient(135deg, #4B3869, #241A36)",
+      "linear-gradient(135deg, #2D533C, #162B20)",
+      "linear-gradient(135deg, #663A2A, #2E1A15)"
+    ];
+
+    const KNOWN_APPS = {
+      620: "Portal 2",
+      730: "Counter-Strike 2",
+      1091500: "Cyberpunk 2077",
+      2379780: "Balatro"
+    };
+
+    const BUSY_LABELS = {
+      install: "Instalando…",
+      apply: "Aplicando…",
+      restart: "Reiniciando Steam…",
+      downgrade: "Cambiando versión…",
+      uninstall: "Restaurando…",
+      play: "Abriendo…",
+      add: "Añadiendo…"
+    };
+
+    const LOG_LINES = [
+      "[12:41:02] SLSsteam 20261217170016 loading in steam (pid 18492)",
+      "[12:41:02] Leyendo ~/.config/SLSsteam/config.yaml",
+      "[12:41:03] DisableFamilyShareLock: yes · NotifyInit: yes · SafeMode: yes",
+      "[12:41:03] FakeAppIds: 1422450 -> 480, 1245620 -> 480",
+      "[12:41:04] SLSsteam initialized — Loaded successfully"
+    ];
+
+    const state = {
+      busyGlobal: null,
+      busyPlay: new Set(),
+      filterQuery: "",
+      confirmUninstall: false,
+      logsOpen: false,
+      savedGames: null,
+      status: {
+        platform: "linux",
+        appVersion: "0.1.1",
+        steam: { found: true, build: "1797451042", running: false, engineLoaded: false },
+        engine: {
+          name: "SLSsteam",
+          license: "AGPL-3.0",
+          installed: true,
+          version: "20261217170016",
+          latestVersion: "20261217170016",
+          updateAvailable: false,
+          compatible: true,
+          detail: "~/.local/share/TripleAAABatteries/engine/SLSsteam.so"
+        },
+        freeze: { enabled: true },
+        games: DEFAULT_GAMES.map((g) => ({ ...g })),
+        problems: []
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function initials(name) {
+      const parts = name.trim().split(/\s+/);
+      return ((parts[0] || "A")[0] + (parts[1] ? parts[1][0] : (parts[0] || "A")[1] || "")).toUpperCase();
+    }
+
+    function applyPreset(key) {
+      state.confirmUninstall = false;
+      const s = state.status;
+      if (state.savedGames) {
+        s.games = state.savedGames.map((g) => ({ ...g }));
+        state.savedGames = null;
+      }
+
+      if (key === "a") {
+        s.engine.installed = false;
+        s.engine.version = "";
+        s.engine.compatible = null;
+        s.engine.updateAvailable = false;
+        s.steam.running = false;
+        s.steam.engineLoaded = false;
+        s.problems = ["El motor SLSsteam aún no está instalado."];
+      } else if (key === "b") {
+        s.engine.installed = true;
+        s.engine.version = "20261217170016";
+        s.engine.latestVersion = "20261218094500";
+        s.engine.updateAvailable = true;
+        s.engine.compatible = false;
+        s.steam.build = "1801129400";
+        s.steam.running = false;
+        s.steam.engineLoaded = false;
+        s.problems = ["Steam (build 1801129400) es más reciente que lo soportado por SLSsteam 20261217170016."];
+      } else if (key === "c") {
+        s.engine.installed = true;
+        s.engine.version = "20261217170016";
+        s.engine.latestVersion = "20261217170016";
+        s.engine.updateAvailable = false;
+        s.engine.compatible = true;
+        s.steam.build = "1797451042";
+        s.steam.running = true;
+        s.steam.engineLoaded = false;
+        s.problems = ["Steam está abierto sin TripleAAABatteries cargado. Reinícialo desde el botón superior."];
+      } else if (key === "d") {
+        s.engine.installed = true;
+        s.engine.version = "20261217170016";
+        s.engine.latestVersion = "20261217170016";
+        s.engine.updateAvailable = false;
+        s.engine.compatible = true;
+        s.steam.build = "1797451042";
+        s.steam.running = true;
+        s.steam.engineLoaded = true;
+        s.problems = [];
+      } else {
+        s.engine.installed = true;
+        s.engine.version = "20261217170016";
+        s.engine.latestVersion = "20261217170016";
+        s.engine.updateAvailable = false;
+        s.engine.compatible = true;
+        s.steam.build = "1797451042";
+        s.steam.running = false;
+        s.steam.engineLoaded = false;
+        s.problems = [];
+      }
+
+      document.querySelectorAll(".demo-btn[data-preset]").forEach((b) => {
+        b.dataset.active = String(b.dataset.preset === key);
+      });
+      render();
+    }
+
+    function deriveHero(s) {
+      const enabled = s.games.filter((g) => g.enabled);
+      const countText = enabled.length === 1 ? "1 juego activado" : `${enabled.length} juegos activados`;
+
+      if (!s.engine.installed) {
+        return {
+          pill: "Falta un paso",
+          eyebrow: "Primer ajuste",
+          tone: "acting",
+          headline: "Instala el motor para empezar",
+          sub: `Descargaremos ${s.engine.name} y dejaremos todo preparado sin tocar tus partidas.`,
+          action: { label: "Instalar motor", kind: "install" },
+          secondaryAction: null
+        };
+      }
+      if (s.engine.compatible === false) {
+        return {
+          pill: "Falta un paso",
+          eyebrow: "Versión de Steam adelantada",
+          tone: "acting",
+          headline: "Steam es más nuevo que el motor",
+          sub: `Esta versión de Steam aún no es compatible con ${s.engine.name}. Cambia a la versión compatible o actualiza el motor.`,
+          action: { label: "Cambiar a la versión compatible", kind: "downgrade" },
+          secondaryAction: { label: "Actualizar motor", kind: "install" }
+        };
+      }
+      if (s.steam.running && !s.steam.engineLoaded) {
+        return {
+          pill: "Steam abierto sin TripleAAABatteries",
+          eyebrow: "Necesita un reinicio",
+          tone: "acting",
+          headline: "Reinicia Steam con TripleAAABatteries",
+          sub: "Steam está abierto en modo normal. Reinícialo desde aquí para jugar en familia a la vez.",
+          action: { label: "Reiniciar Steam con TripleAAABatteries", kind: "restart" },
+          secondaryAction: null
+        };
+      }
+      if (s.steam.running && s.steam.engineLoaded) {
+        if (enabled.length > 0) {
+          return {
+            pill: "Todo listo",
+            eyebrow: "Sesión familiar activa",
+            tone: "ready",
+            headline: "Tu familia juega a la vez",
+            sub: `${s.engine.name} está activo en Steam con ${countText}.`,
+            action: { label: `Jugar a ${enabled[0].name}`, kind: "play", appid: enabled[0].appid },
+            secondaryAction: { label: "Reiniciar Steam con TripleAAABatteries", kind: "restart" }
+          };
+        }
+        return {
+          pill: "Falta un paso",
+          eyebrow: "Casi listo",
+          tone: "waiting",
+          headline: "Elige qué juegos compartes",
+          sub: `${s.engine.name} ya está activo en Steam. Activa abajo los juegos que quieras jugar a la vez.`,
+          action: { label: "Elegir juegos", kind: "focus-games" },
+          secondaryAction: { label: "Reiniciar Steam con TripleAAABatteries", kind: "restart" }
+        };
+      }
+      return {
+        pill: "Listo cuando tú",
+        eyebrow: "Familia Steam en simultáneo",
+        tone: "waiting",
+        headline: "Abre Steam con TripleAAABatteries",
+        sub: enabled.length > 0
+          ? `Tienes ${countText}. Abre Steam desde aquí para entrar.`
+          : "El motor está preparado. Abre Steam desde aquí y activa los juegos compartidos que quieras usar.",
+        action: { label: "Abrir Steam con TripleAAABatteries", kind: "restart" },
+        secondaryAction: null
+      };
+    }
+
+    function showToast(msg, kind) {
+      const div = document.createElement("div");
+      div.className = "toast";
+      div.dataset.kind = kind || "info";
+      if (kind === "error") div.setAttribute("role", "alert");
+      const text = document.createElement("span");
+      text.textContent = msg;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "toast-close";
+      btn.setAttribute("aria-label", "Cerrar aviso");
+      btn.textContent = "×";
+      btn.addEventListener("click", () => div.remove());
+      div.append(text, btn);
+      $("toast-region").appendChild(div);
+      window.setTimeout(() => div.remove(), 5000);
+    }
+
+    function runBusy(kind, done) {
+      if (state.busyGlobal) return;
+      state.busyGlobal = kind;
+      render();
+      window.setTimeout(() => {
+        done();
+        state.busyGlobal = null;
+        render();
+      }, 650);
+    }
+
+    function playGame(appid) {
+      if (state.busyGlobal || state.busyPlay.has(appid)) return;
+      const g = state.status.games.find((x) => x.appid === appid);
+      state.busyPlay.add(appid);
+      render();
+      window.setTimeout(() => {
+        state.busyPlay.delete(appid);
+        showToast(`Abriendo ${g ? g.name : `App ${appid}`} en Steam…`, "ok");
+        render();
+      }, 600);
+    }
+
+    function handleAction(act) {
+      if (!act) return;
+      if (act.kind === "install") {
+        runBusy("install", () => {
+          applyPreset("e");
+          showToast("Motor instalado correctamente.", "ok");
+        });
+      } else if (act.kind === "downgrade") {
+        runBusy("downgrade", () => {
+          state.status.freeze.enabled = true;
+          applyPreset("e");
+          showToast("Steam cambiado a la versión compatible.", "ok");
+        });
+      } else if (act.kind === "restart") {
+        runBusy("restart", () => {
+          applyPreset("d");
+          showToast("Steam abierto con TripleAAABatteries.", "ok");
+        });
+      } else if (act.kind === "play") {
+        playGame(act.appid);
+      } else if (act.kind === "focus-games") {
+        $("section-games").scrollIntoView({ behavior: "smooth", block: "start" });
+        const sw = $("games-list").querySelector('input[role="switch"]');
+        if (sw) sw.focus({ preventScroll: true });
+      }
+    }
+
+    function render() {
+      const s = state.status;
+      const hero = deriveHero(s);
+      const busy = state.busyGlobal;
+
+      $("status-pill").dataset.tone = hero.tone;
+      $("status-pill-text").textContent = hero.pill;
+      $("hero").dataset.tone = hero.tone;
+      $("hero-eyebrow").textContent = hero.eyebrow;
+      $("hero-headline").textContent = hero.headline;
+      $("hero-sub").textContent = hero.sub;
+
+      const pBtn = $("hero-primary");
+      const actBusy = (busy && busy === hero.action.kind) || (hero.action.kind === "play" && state.busyPlay.has(hero.action.appid));
+      pBtn.disabled = Boolean(busy) || actBusy;
+      pBtn.textContent = actBusy ? (BUSY_LABELS[hero.action.kind] || "Trabajando…") : hero.action.label;
+      pBtn._action = hero.action;
+
+      const sBtn = $("hero-secondary");
+      sBtn.hidden = !hero.secondaryAction;
+      sBtn.disabled = Boolean(busy);
+      sBtn.textContent = hero.secondaryAction
+        ? (busy === hero.secondaryAction.kind ? BUSY_LABELS[hero.secondaryAction.kind] : hero.secondaryAction.label)
+        : "";
+      sBtn._action = hero.secondaryAction;
+
+      $("meta-steam").textContent = `${s.steam.build} · ${s.steam.running ? (s.steam.engineLoaded ? "abierto con motor" : "abierto") : "cerrado"}`;
+      $("meta-engine").textContent = s.engine.installed
+        ? `${s.engine.name} ${s.engine.version}${s.engine.updateAvailable ? " (actualizable)" : ""}`
+        : `${s.engine.name} · sin instalar`;
+
+      const [cKey, cText] = !s.engine.installed
+        ? ["unknown", "Sin instalar"]
+        : s.engine.compatible === true
+          ? ["yes", "Compatible"]
+          : s.engine.compatible === false
+            ? ["no", "No compatible"]
+            : ["unknown", "Sin comprobar"];
+      $("meta-compat").dataset.compat = cKey;
+      $("meta-compat").textContent = cText;
+
+      // Problems
+      $("section-problems").hidden = s.problems.length === 0;
+      const pList = $("problems-list");
+      pList.textContent = "";
+      for (const p of s.problems) {
+        const li = document.createElement("li");
+        li.textContent = p;
+        pList.appendChild(li);
+      }
+
+      // Games
+      const games = s.games.slice().sort((a, b) => a.name.localeCompare(b.name, "es"));
+      const activeCount = games.filter((g) => g.enabled).length;
+      $("games-count").textContent = games.length ? `${activeCount} activos de ${games.length}` : "";
+      $("games-filter-wrap").hidden = games.length <= 6;
+      $("add-appid-btn").disabled = Boolean(busy);
+      $("add-appid-btn").textContent = busy === "add" ? BUSY_LABELS.add : "Añadir";
+
+      const q = state.filterQuery.trim().toLocaleLowerCase("es");
+      const visible = q ? games.filter((g) => g.name.toLocaleLowerCase("es").includes(q) || String(g.appid).includes(q)) : games;
+
+      const list = $("games-list");
+      const empty = $("games-empty");
+      list.textContent = "";
+      if (visible.length === 0) {
+        list.hidden = true;
+        empty.hidden = false;
+        $("games-empty-title").textContent = q ? "Ningún juego coincide con el filtro" : "No hay juegos detectados todavía";
+        $("games-empty-hint").textContent = q
+          ? "Prueba con otro término o limpia el filtro para ver tu biblioteca."
+          : "Instala un juego en Steam o añade su AppID arriba para marcarlo como compartido.";
+      } else {
+        list.hidden = false;
+        empty.hidden = true;
+        for (const game of visible) {
+          const li = document.createElement("li");
+          li.className = "game-card";
+          li.dataset.enabled = String(Boolean(game.enabled));
+
+          const art = document.createElement("div");
+          art.className = "game-art";
+          art.style.background = ART_GRADIENTS[game.appid % ART_GRADIENTS.length];
+          art.textContent = initials(game.name);
+          art.setAttribute("aria-hidden", "true");
+
+          const body = document.createElement("div");
+          body.className = "game-body";
+          const title = document.createElement("span");
+          title.className = "game-name";
+          title.textContent = game.name;
+          const meta = document.createElement("div");
+          meta.className = "game-meta";
+          const appidEl = document.createElement("span");
+          appidEl.className = "mono tabular";
+          appidEl.textContent = `#${game.appid}`;
+          const badge = document.createElement("span");
+          badge.className = "game-state";
+          if (!game.installed) {
+            badge.dataset.state = "uninstalled";
+            badge.textContent = "Sin instalar";
+          } else if (game.enabled) {
+            badge.dataset.state = "shared";
+            badge.textContent = "Compartido contigo";
+          } else {
+            badge.dataset.state = "library";
+            badge.textContent = "En tu biblioteca";
+          }
+          meta.append(appidEl, badge);
+          body.append(title, meta);
+
+          const actions = document.createElement("div");
+          actions.className = "game-actions";
+          if (game.enabled) {
+            const p = document.createElement("button");
+            p.type = "button";
+            p.className = "btn btn-play";
+            const playing = state.busyPlay.has(game.appid);
+            p.disabled = Boolean(busy) || playing;
+            p.textContent = playing ? BUSY_LABELS.play : "▶ Jugar";
+            p.setAttribute("aria-label", `Jugar a ${game.name}`);
+            p.addEventListener("click", () => playGame(game.appid));
+            actions.appendChild(p);
+          }
+
+          const sw = document.createElement("label");
+          sw.className = "switch";
+          const inp = document.createElement("input");
+          inp.type = "checkbox";
+          inp.setAttribute("role", "switch");
+          inp.checked = Boolean(game.enabled);
+          inp.setAttribute("aria-label", `Compartir ${game.name} a la vez`);
+          inp.addEventListener("change", () => {
+            game.enabled = inp.checked;
+            render();
+          });
+          const tr = document.createElement("span");
+          tr.className = "switch-track";
+          tr.setAttribute("aria-hidden", "true");
+          sw.append(inp, tr);
+          actions.appendChild(sw);
+
+          li.append(art, body, actions);
+          list.appendChild(li);
+        }
+      }
+
+      // Settings
+      $("freeze-toggle").checked = Boolean(s.freeze.enabled);
+      $("freeze-toggle").disabled = Boolean(busy);
+      $("engine-card-title").textContent = `Motor · ${s.engine.name}`;
+      $("engine-license").textContent = s.engine.license;
+      $("engine-card-version").textContent = s.engine.installed
+        ? `Versión instalada: ${s.engine.version}${s.engine.updateAvailable ? ` · Nueva disponible: ${s.engine.latestVersion}` : ""}`
+        : `Sin instalar (disponible: ${s.engine.latestVersion})`;
+      $("engine-card-detail").textContent = s.engine.installed ? s.engine.detail : "";
+      $("engine-card-detail").hidden = !s.engine.installed;
+
+      $("engine-install-btn").hidden = s.engine.installed;
+      $("engine-install-btn").disabled = Boolean(busy);
+      $("engine-install-btn").textContent = busy === "install" ? BUSY_LABELS.install : "Instalar motor";
+
+      $("engine-update-btn").hidden = !(s.engine.installed && s.engine.updateAvailable);
+      $("engine-update-btn").disabled = Boolean(busy);
+      $("engine-update-btn").textContent = busy === "install" ? BUSY_LABELS.install : "Actualizar motor";
+
+      $("engine-apply-btn").hidden = !s.engine.installed;
+      $("engine-apply-btn").disabled = Boolean(busy);
+      $("engine-apply-btn").textContent = busy === "apply" ? BUSY_LABELS.apply : "Aplicar de nuevo";
+
+      $("downgrade-btn").disabled = Boolean(busy);
+      $("downgrade-btn").textContent = busy === "downgrade" ? BUSY_LABELS.downgrade : "Cambiar a la versión compatible";
+
+      const confirming = state.confirmUninstall && busy !== "uninstall";
+      $("uninstall-btn").hidden = confirming;
+      $("uninstall-btn").disabled = Boolean(busy);
+      $("uninstall-btn").textContent = busy === "uninstall" ? BUSY_LABELS.uninstall : "Restaurar Steam";
+      $("uninstall-confirm").hidden = !confirming;
+      $("uninstall-confirm-yes").disabled = $("uninstall-confirm-no").disabled = Boolean(busy);
+
+      if (state.logsOpen) $("logs-panel").textContent = LOG_LINES.join("\n");
+      $("app-version").textContent = `v${s.appVersion} · ${s.platform}`;
+    }
+
+    $("hero-primary").addEventListener("click", () => handleAction($("hero-primary")._action));
+    $("hero-secondary").addEventListener("click", () => handleAction($("hero-secondary")._action));
+    $("add-game-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const raw = $("add-appid-input").value.trim();
+      const id = Number.parseInt(raw, 10);
+      if (!/^\d+$/.test(raw) || id <= 0) {
+        showToast("Introduce un AppID numérico válido (por ejemplo, 1422450).", "error");
+        $("add-appid-input").focus();
+        return;
+      }
+      runBusy("add", () => {
+        if (!state.status.games.some((g) => g.appid === id)) {
+          state.status.games.push({ appid: id, name: KNOWN_APPS[id] || `App ${id}`, installed: true, enabled: true });
+        }
+        $("add-appid-input").value = "";
+        showToast(`Juego ${id} añadido a la lista.`, "ok");
+      });
+    });
+    $("games-filter").addEventListener("input", () => {
+      state.filterQuery = $("games-filter").value;
+      render();
+    });
+    $("freeze-toggle").addEventListener("change", () => {
+      state.status.freeze.enabled = $("freeze-toggle").checked;
+      showToast(state.status.freeze.enabled ? "Actualizaciones de Steam bloqueadas." : "Bloqueo desactivado.", "ok");
+    });
+    $("engine-install-btn").addEventListener("click", () => handleAction({ kind: "install" }));
+    $("engine-update-btn").addEventListener("click", () => {
+      runBusy("install", () => {
+        state.status.engine.version = state.status.engine.latestVersion;
+        state.status.engine.updateAvailable = false;
+        state.status.engine.compatible = true;
+        state.status.problems = [];
+        showToast("Motor actualizado correctamente.", "ok");
+      });
+    });
+    $("engine-apply-btn").addEventListener("click", () => runBusy("apply", () => showToast("Configuración aplicada de nuevo.", "ok")));
+    $("downgrade-btn").addEventListener("click", () => handleAction({ kind: "downgrade" }));
+    $("uninstall-btn").addEventListener("click", () => {
+      state.confirmUninstall = true;
+      render();
+      $("uninstall-confirm-no").focus();
+    });
+    $("uninstall-confirm-no").addEventListener("click", () => {
+      state.confirmUninstall = false;
+      render();
+      $("uninstall-btn").focus();
+    });
+    $("uninstall-confirm-yes").addEventListener("click", () => {
+      runBusy("uninstall", () => {
+        applyPreset("a");
+        showToast("Steam restaurado correctamente.", "ok");
+      });
+    });
+    $("logs-toggle").addEventListener("click", () => {
+      state.logsOpen = !state.logsOpen;
+      $("logs-toggle").setAttribute("aria-expanded", String(state.logsOpen));
+      $("logs-toggle-label").textContent = state.logsOpen ? "Ocultar registro" : "Ver registro";
+      $("logs-panel").hidden = $("logs-refresh").hidden = !state.logsOpen;
+      if (state.logsOpen) $("logs-panel").textContent = LOG_LINES.join("\n");
+    });
+    $("logs-refresh").addEventListener("click", () => {
+      const now = new Date().toTimeString().slice(0, 8);
+      LOG_LINES.push(`[${now}] Estado verificado · ${state.status.games.filter((g) => g.enabled).length} juegos compartidos`);
+      $("logs-panel").textContent = LOG_LINES.join("\n");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.confirmUninstall) {
+        state.confirmUninstall = false;
+        render();
+        $("uninstall-btn").focus();
+      }
+    });
+
+    document.querySelectorAll(".demo-btn[data-preset]").forEach((b) => {
+      b.addEventListener("click", () => applyPreset(b.dataset.preset));
+    });
+    $("demo-toggle-steam").addEventListener("click", () => {
+      const s = state.status;
+      if (s.steam.running) {
+        s.steam.running = false;
+        s.steam.engineLoaded = false;
+        s.problems = [];
+      } else {
+        s.steam.running = true;
+        s.steam.engineLoaded = Boolean(s.engine.installed && s.engine.compatible !== false);
+      }
+      render();
+    });
+    $("demo-toggle-games").addEventListener("click", () => {
+      if (state.savedGames) {
+        state.status.games = state.savedGames.map((g) => ({ ...g }));
+        state.savedGames = null;
+      }
+      const anyOn = state.status.games.some((g) => g.enabled);
+      state.status.games.forEach((g, i) => { g.enabled = anyOn ? false : i < 2; });
+      render();
+    });
+    $("demo-toggle-empty").addEventListener("click", () => {
+      if (state.status.games.length) {
+        state.savedGames = state.status.games.map((g) => ({ ...g }));
+        state.status.games = [];
+      } else if (state.savedGames) {
+        state.status.games = state.savedGames.map((g) => ({ ...g }));
+        state.savedGames = null;
+      }
+      render();
+    });
+    $("demo-error").addEventListener("click", () => {
+      showToast("Error al aplicar configuración: el archivo config.yaml está bloqueado.", "error");
+    });
+
+    render();
+  </script>
+</body>
+</html>

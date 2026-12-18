@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<!--
+  05 · SIGTERM-VODKA — inspirado en el lenguaje de sigterm.vodka: la app es un pequeño escritorio retro.
+  Ventanas con barra de título de 1px, iconos de escritorio, barra de tareas de 32px con botón de inicio y
+  bandeja de estado; Monaspace (Neon/Argon/Krypton/Xenon) sobre paleta OKLCH cálida casi negra, ámbar y magenta.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TripleAAABatteries</title>
+<style>
+@font-face{font-family:"Monaspace Neon";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-neon@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Monaspace Argon";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-argon@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Monaspace Krypton";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-krypton@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Monaspace Xenon";src:url(https://cdn.jsdelivr.net/fontsource/fonts/monaspace-xenon@latest/latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+:root{
+  --bg:oklch(6% .01 60); --bg-el:oklch(10% .012 60); --panel:oklch(13% .015 55); --border:oklch(22% .02 55); --border2:oklch(30% .025 55);
+  --text:oklch(94% .015 70); --muted:oklch(65% .02 60); --dim:oklch(48% .02 60);
+  --amber:oklch(72% .14 80); --amber-glow:oklch(82% .16 85); --amber-a:oklch(72% .14 80 / .1); --amber-a2:oklch(72% .14 80 / .2);
+  --magenta:oklch(45% .22 350); --magenta-b:oklch(72% .18 345); --green:oklch(72% .18 145); --oxide:oklch(38% .12 30);
+  --mono:"Monaspace Neon",ui-monospace,"DejaVu Sans Mono",monospace; --body:"Monaspace Argon",ui-monospace,monospace;
+  --title:"Monaspace Krypton",ui-monospace,monospace; --disp:"Monaspace Xenon",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.55 var(--body)}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:1px solid var(--amber-glow);outline-offset:2px;box-shadow:0 0 0 3px var(--amber-a2)}
+.os{display:grid;grid-template-rows:auto 1fr 32px;grid-template-columns:minmax(0,1fr);height:100vh}
+.desk{position:relative;overflow:auto;background:
+  radial-gradient(ellipse at 70% 10%, oklch(45% .22 350 / .10), transparent 50%),
+  radial-gradient(ellipse at 10% 90%, oklch(72% .14 80 / .07), transparent 50%),
+  repeating-linear-gradient(0deg, transparent 0 23px, oklch(22% .02 55 / .35) 23px 24px),
+  repeating-linear-gradient(90deg, transparent 0 23px, oklch(22% .02 55 / .35) 23px 24px), var(--bg);
+  padding:20px 20px 28px 116px}
+.crt{pointer-events:none;position:fixed;inset:0;z-index:90;background:repeating-linear-gradient(transparent 0 2px, oklch(0% 0 0 / .14) 2px 4px),radial-gradient(ellipse at center,transparent 55%,oklch(0% 0 0 / .45))}
+/* desktop icons */
+.icons{position:absolute;left:14px;top:20px;display:grid;gap:6px;width:84px}
+.ico{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid transparent;background:none;cursor:pointer;color:var(--muted);font:11px var(--mono);text-transform:lowercase;text-align:center}
+.ico:hover{background:var(--amber-a);border-color:var(--amber-a2);color:var(--amber)}
+.ico[aria-pressed=true]{background:var(--amber-a2);border-color:var(--amber);color:var(--amber)}
+.ico .g{font:16px var(--disp);color:var(--amber);height:22px;line-height:22px}
+/* windows */
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start;max-width:1320px}
+.col{display:grid;gap:18px;align-content:start;min-width:0}
+.win{border:1px solid var(--border);background:var(--bg);box-shadow:0 18px 40px -18px oklch(0% 0 0 / .8), 4px 4px 0 oklch(0% 0 0 / .4);min-width:0;animation:wo .25s cubic-bezier(.16,1,.3,1) both}
+.win[hidden]{display:none}
+@keyframes wo{from{opacity:0;transform:scale(.98) translateY(6px)}}
+.tb{display:flex;align-items:center;gap:10px;height:30px;padding:0 6px 0 12px;background:var(--panel);border-bottom:1px solid var(--border);font:12px var(--title);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);user-select:none}
+.tb .t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tb .t b{color:var(--amber);font-weight:400}
+.wc{display:flex;gap:4px}
+.wc button{width:20px;height:18px;border:1px solid var(--border2);background:var(--bg-el);cursor:pointer;color:var(--muted);font:11px/1 var(--mono);padding:0}
+.wc button:hover{border-color:var(--amber);color:var(--amber)}
+.wc button.x:hover{border-color:var(--magenta-b);color:var(--magenta-b)}
+.wb{padding:18px}
+/* main window */
+.hero{padding:26px 26px 24px;position:relative}
+.prompt{font:12px var(--mono);color:var(--dim);margin:0 0 14px}
+.prompt span{color:var(--green)} .prompt em{color:var(--amber);font-style:normal}
+.hero h1{font:400 clamp(30px,3.6vw,50px)/1.08 var(--disp);letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+.hero h1 .cur{display:inline-block;width:.55em;height:.9em;background:var(--amber);vertical-align:-.08em;margin-left:.15em;animation:cb 1s steps(2) infinite;box-shadow:0 0 12px var(--amber)}
+@keyframes cb{50%{opacity:0}}
+.hero[data-tone=ok] h1{color:var(--amber-glow);text-shadow:0 0 22px oklch(82% .16 85 / .35)}
+.hero p.sub{color:var(--muted);margin:0 0 22px;max-width:560px}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:10px;height:38px;padding:0 16px;border:1px solid var(--amber);background:var(--amber);color:var(--bg);cursor:pointer;font:13px var(--title);text-transform:uppercase;letter-spacing:.08em;transition:all .15s}
+.btn:hover{background:var(--amber-glow);box-shadow:0 0 18px oklch(72% .14 80 / .4)}
+.btn.sec{background:var(--bg-el);color:var(--amber);border-color:var(--border2)}
+.btn.sec:hover{border-color:var(--amber);background:var(--amber-a)}
+.btn.sm{height:30px;padding:0 11px;font-size:11px}
+.btn.mag{border-color:var(--magenta);color:var(--magenta-b);background:var(--bg-el)}
+.btn.mag.armed{background:var(--magenta);color:var(--text);border-color:var(--magenta-b)}
+.btn[disabled]{opacity:.7;cursor:progress;box-shadow:none}
+.btn .bar{width:34px;height:8px;border:1px solid currentColor;position:relative;overflow:hidden}
+.btn .bar::after{content:"";position:absolute;inset:1px auto 1px 1px;width:30%;background:currentColor;animation:ld 1s steps(6) infinite}
+@keyframes ld{to{left:70%}}
+/* battery meter */
+.meter{display:flex;gap:4px;align-items:center;margin:22px 0 0;font:11px var(--mono);color:var(--dim);flex-wrap:wrap}
+.meter .cells{display:flex;gap:3px;padding:3px;border:1px solid var(--border2);margin-right:2px}
+.meter .cells i{width:22px;height:12px;background:var(--panel)}
+.meter .cells i.on{background:var(--amber);box-shadow:0 0 6px var(--amber)}
+.meter .tip{width:3px;height:8px;background:var(--border2);margin-right:10px}
+.meter .lab{margin-right:10px}.meter .lab.on{color:var(--amber)}
+/* status table */
+.kv{width:100%;border-collapse:collapse;font:13px var(--mono)}
+.kv th{text-align:left;font-weight:400;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;font-size:11px;padding:8px 10px 8px 0;width:30%;white-space:nowrap}
+.kv td{padding:8px 0;border-top:1px dashed var(--border);overflow-wrap:anywhere}
+.kv tr:first-child td{border-top:0}
+.kv .n{color:var(--muted);font-size:12px;display:block}
+.st{font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:1px 6px;border:1px solid var(--border2);color:var(--muted);white-space:nowrap}
+.st[data-tone=ok]{color:var(--green);border-color:oklch(72% .18 145 / .4)}
+.st[data-tone=warn]{color:var(--amber);border-color:var(--amber-a2)}
+/* problems */
+.prob{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 12px;border:1px solid var(--amber-a2);background:var(--amber-a);color:var(--amber);font-size:13px}
+.prob+.prob{margin-top:8px}
+.prob b{font:12px var(--mono)}
+/* games */
+.gtools{display:flex;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--bg-el);flex-wrap:wrap}
+.in{flex:1;min-width:120px;height:30px;background:var(--bg);border:1px solid var(--border2);padding:0 10px;font:13px var(--mono)}
+.in::placeholder{color:var(--dim)}
+.gl{list-style:none;margin:0;padding:0}
+.gr{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border)}
+.gr:last-child{border-bottom:0}
+.gr.on{background:linear-gradient(90deg,var(--amber-a),transparent 60%)}
+.gr .nm{font:14px var(--title);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gr .meta{font:11px var(--mono);color:var(--dim);display:flex;gap:10px;flex-wrap:wrap}
+.gr .w[data-t=shared]{color:var(--green)} .gr .w[data-t=own]{color:var(--muted)}
+.gr .pid{font:11px var(--mono);color:var(--dim);width:22px;text-align:right}
+.sw{appearance:none;margin:0;width:40px;height:20px;border:1px solid var(--border2);background:var(--bg-el);position:relative;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:var(--dim);transition:transform .15s}
+.sw:checked{border-color:var(--amber);background:var(--amber-a)} .sw:checked::after{transform:translateX(20px);background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.empty{padding:26px 16px;color:var(--muted);font:13px var(--mono)}
+.empty b{color:var(--amber);font-weight:400}
+.add{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--border);background:var(--bg-el);flex-wrap:wrap;align-items:center}
+.add label{font:11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted);flex-basis:100%}
+/* settings */
+.opt{padding:12px 0;border-top:1px dashed var(--border)}
+.opt:first-child{border-top:0;padding-top:0}
+.opt h3{margin:0 0 2px;font:13px var(--title);text-transform:uppercase;letter-spacing:.08em;color:var(--text);font-weight:400}
+.opt p{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+.opt .row{display:flex;justify-content:space-between;gap:12px;align-items:center}.opt .row p{margin:0}
+.opt .bb{display:flex;gap:6px;flex-wrap:wrap}
+.opt code{font:12px var(--mono);color:var(--amber)}
+/* terminal (log) */
+.term{position:fixed;right:24px;bottom:48px;width:min(700px,calc(100vw - 24px));z-index:30}
+.term pre{margin:0;height:320px;overflow:auto;padding:12px 14px;font:12.5px/1.65 var(--mono);color:oklch(85% .1 145);background:oklch(5% .01 60);text-shadow:0 0 6px oklch(72% .18 145 / .35)}
+.term pre .ts{color:var(--dim)} .term pre .tg{color:var(--amber)}
+/* taskbar */
+.task{display:flex;align-items:center;gap:6px;padding:0 6px;height:32px;background:var(--panel);border-top:1px solid var(--border);z-index:40;position:relative}
+.start{display:flex;align-items:center;gap:6px;height:26px;padding:2px 10px;border:1px solid var(--border);background:var(--bg-el);color:var(--amber);font:12px var(--disp);text-transform:uppercase;letter-spacing:.08em;cursor:pointer}
+.start:hover{border-color:var(--amber);background:var(--amber-a);color:var(--amber-glow)}
+.start svg{filter:drop-shadow(0 0 2px var(--amber))}
+.tapp{height:26px;padding:0 10px;border:1px solid transparent;background:none;color:var(--muted);font:11px var(--mono);cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tapp[aria-pressed=true]{border-color:var(--border2);background:var(--bg-el);color:var(--text);box-shadow:inset 0 -2px 0 var(--amber)}
+.tapp:hover{color:var(--amber)}
+.tray{margin-left:auto;display:flex;align-items:center;gap:12px;font:11px var(--mono);color:var(--muted);padding-right:6px;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border:1px solid var(--border2);text-transform:uppercase;letter-spacing:.06em}
+.pill::before{content:"";width:6px;height:6px;background:var(--dim)}
+.pill[data-tone=ok]{color:var(--green);border-color:oklch(72% .18 145 / .4)}.pill[data-tone=ok]::before{background:var(--green);box-shadow:0 0 6px var(--green)}
+.pill[data-tone=act]{color:var(--amber);border-color:var(--amber-a2)}.pill[data-tone=act]::before{background:var(--amber);animation:cb 1s steps(2) infinite}
+/* start menu */
+.menu{position:fixed;left:6px;bottom:36px;width:290px;z-index:45;border:1px solid var(--border2);background:var(--bg);box-shadow:6px 6px 0 oklch(0% 0 0 / .5)}
+.menu[hidden]{display:none}
+.menu .mh{display:flex;gap:10px;padding:14px;background:linear-gradient(135deg,var(--magenta),oklch(20% .08 350));font:16px var(--disp);text-transform:uppercase;letter-spacing:.06em}
+.menu ul{list-style:none;margin:0;padding:6px}
+.menu li button{width:100%;text-align:left;display:flex;gap:10px;padding:7px 10px;background:none;border:1px solid transparent;cursor:pointer;font:12px var(--mono);color:var(--muted)}
+.menu li button:hover,.menu li button:focus-visible{background:var(--amber-a);border-color:var(--amber-a2);color:var(--amber)}
+.menu .ft{border-top:1px solid var(--border);padding:10px 14px;font:10.5px var(--mono);color:var(--dim)}
+/* toasts */
+.toasts{position:fixed;right:14px;bottom:44px;z-index:70;display:grid;gap:6px}
+.toast{border:1px solid var(--border2);background:var(--panel);font:12px var(--mono);max-width:360px;animation:wo .2s both;box-shadow:4px 4px 0 oklch(0% 0 0 / .5)}
+.toast .tt{padding:3px 8px;border-bottom:1px solid var(--border);font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--green)}
+.toast.err .tt{color:var(--magenta-b);background:oklch(45% .22 350 / .2)}
+.toast .tm{padding:8px 10px}
+footer.fine{max-width:1320px;margin-top:18px;font:11px var(--mono);color:var(--dim);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* demo */
+.demo{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 12px;background:var(--bg-el);border-bottom:1px solid var(--border);color:var(--muted);font:11px var(--mono);position:relative;z-index:41}
+.demo-t{color:var(--magenta-b);text-transform:uppercase;letter-spacing:.12em}
+.demo-seg,.demo-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.demo-seg{gap:3px}
+.demo button{background:var(--bg);border:1px solid var(--border2);padding:2px 7px;cursor:pointer;font:inherit;color:inherit}
+.demo button[aria-pressed=true]{border-color:var(--amber);color:var(--bg);background:var(--amber)}
+.demo-chk{display:flex;gap:5px;align-items:center;cursor:pointer}
+.demo input{accent-color:var(--amber)}
+@media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  .os{height:auto;min-height:100vh}
+  .desk{padding:12px 10px 24px}
+  .icons{position:static;display:flex;width:auto;overflow-x:auto;margin-bottom:12px;gap:2px}
+  .ico{min-width:72px}
+  .hero{padding:18px}
+  .acts .btn{width:100%;justify-content:center;height:auto;min-height:40px;padding:8px 12px;text-align:center}
+  .gr{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+  .gr .pid{display:none}
+  .gr .pl{grid-column:1;grid-row:2;justify-self:start}
+  .gr .sw{grid-column:2;grid-row:1}
+  .task{position:sticky;bottom:0;overflow-x:auto}
+  .tray .pill{display:none}
+  .hero h1{font-size:28px}
+  .tapp span.l{display:none}
+  .tray .clk{display:none}
+  .term{right:6px;left:6px;width:auto}
+  .term pre{height:46vh}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="crt" aria-hidden="true"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script>
+/* ===== Núcleo de demo (estado falso compartido; sin llamadas a la API) ===== */
+const KNOWN = {570:"Dota 2",1086940:"Baldur's Gate 3",367520:"Hollow Knight",892970:"Valheim",105600:"Terraria",2379780:"Balatro",1091500:"Cyberpunk 2077",646570:"Slay the Spire",1966720:"Lethal Company"};
+const BUILD_OK = "1797451042", BUILD_NEW = "1798204417";
+const ENGINES = {
+  linux: {name:"SLSsteam", latest:"20261217170016"},
+  windows: {name:"OpenSteamTool", latest:"1.5.8"},
+};
+const baseGames = () => [
+  {appid:1422450, name:"Deadlock", installed:true, family:true, enabled:true},
+  {appid:1245620, name:"ELDEN RING", installed:true, family:true, enabled:true},
+  {appid:1145360, name:"Hades", installed:true, family:false, enabled:false},
+  {appid:413150, name:"Stardew Valley", installed:false, family:true, enabled:false},
+];
+const extraGames = () => [
+  {appid:1086940, name:"Baldur's Gate 3", installed:true, family:true, enabled:false},
+  {appid:367520, name:"Hollow Knight", installed:true, family:false, enabled:false},
+  {appid:892970, name:"Valheim", installed:false, family:true, enabled:false},
+  {appid:105600, name:"Terraria", installed:true, family:true, enabled:false},
+];
+const BUSY = {install:"Instalando…", update:"Actualizando motor…", restart:"Reiniciando Steam…", downgrade:"Cambiando versión…", play:"Abriendo juego…", apply:"Aplicando…", uninstall:"Restaurando Steam…"};
+
+const S = {
+  platform:"linux", appVersion:"0.1.1",
+  steam:{build:BUILD_OK, running:false, engineLoaded:false},
+  engine:{installed:true, version:ENGINES.linux.latest, updateAvailable:false, compatible:true},
+  freeze:true, games:baseGames(), extraProblem:false,
+  busy:null, busyArg:null, confirmRestore:false, logOpen:false, filter:"", scenario:"e",
+  log:[],
+};
+const engineName = () => ENGINES[S.platform].name;
+const latest = () => ENGINES[S.platform].latest;
+const h = (v) => String(v).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dis = () => (S.busy ? " disabled" : "");
+const enabledGames = () => S.games.filter((g) => g.enabled);
+const gameWord = (g) => (!g.installed ? "Sin instalar" : g.family ? "Compartido contigo" : "En tu biblioteca");
+const gameTone = (g) => (!g.installed ? "off" : g.family ? "shared" : "own");
+const btnLabel = (kind, label, appid) => (S.busy === kind && (appid == null || S.busyArg === appid) ? BUSY[kind] : label);
+const isBusy = (kind, appid) => S.busy === kind && (appid == null || S.busyArg === appid);
+const showFilter = () => S.games.length > 6;
+function visibleGames() {
+  const q = S.filter.trim().toLowerCase();
+  if (!showFilter() || !q) return S.games;
+  return S.games.filter((g) => g.name.toLowerCase().includes(q) || String(g.appid).includes(q));
+}
+function compat() {
+  if (!S.engine.installed) return {label:"Sin instalar", tone:"off"};
+  if (S.engine.compatible === true) return {label:"Compatible", tone:"ok"};
+  if (S.engine.compatible === false) return {label:"No compatible", tone:"bad"};
+  return {label:"Sin comprobar", tone:"off"};
+}
+function envRows() {
+  const e = S.engine, st = S.steam;
+  return [
+    {k:"Steam", v:st.build, note: st.running ? (st.engineLoaded ? "abierto · con motor" : "abierto · sin motor") : "cerrado", tone: st.running ? (st.engineLoaded ? "ok" : "warn") : "off"},
+    {k:"Motor", v: e.installed ? `${engineName()} ${e.version}` : "Sin instalar", note: !e.installed ? engineName() : e.updateAvailable ? `actualizable a ${latest()}` : "al día", tone: !e.installed ? "warn" : e.updateAvailable ? "warn" : "ok"},
+    {k:"Compatibilidad", v: compat().label, note: e.installed ? `build ${st.build}` : "instala el motor", tone: compat().tone === "bad" ? "warn" : compat().tone},
+  ];
+}
+function problems() {
+  const out = [];
+  if (!S.engine.installed) out.push(`${engineName()} no está instalado: sin él, Steam no deja jugar a la vez a dos miembros de la familia.`);
+  if (S.engine.installed && S.engine.compatible === false) out.push(`Steam se ha actualizado a la build ${S.steam.build} y ${engineName()} ${S.engine.version} todavía no la soporta.`);
+  if (S.engine.installed && S.steam.running && !S.steam.engineLoaded) out.push("Steam está abierto sin TripleAAABatteries cargado. Reinícialo desde aquí para jugar a la vez.");
+  if (S.extraProblem) out.push(`${engineName()} se detuvo en el último arranque. Revisa el registro antes de volver a abrir Steam.`);
+  return out;
+}
+function deriveHero() {
+  const en = enabledGames(), n = en.length, name = engineName();
+  const count = n === 1 ? "1 juego activado" : `${n} juegos activados`;
+  if (!S.engine.installed) return {key:"a", tone:"act", pill:"Falta el motor", headline:"Instala el motor para empezar",
+    sub:`Descargamos ${name} y dejamos la configuración lista. Tus juegos y partidas guardadas no se tocan.`, action:{kind:"install", label:"Instalar motor"}, secondary:null, step:0};
+  if (S.engine.compatible === false) return {key:"b", tone:"act", pill:"Steam no compatible", headline:"Steam es más nuevo que el motor",
+    sub:`Steam se actualizó a la build ${S.steam.build} y ${name} aún no la soporta. Vuelve a la versión compatible o prueba a actualizar el motor.`, action:{kind:"downgrade", label:"Cambiar a la versión compatible"}, secondary:{kind:"update", label:"Actualizar motor"}, step:1};
+  if (S.steam.running && !S.steam.engineLoaded) return {key:"c", tone:"act", pill:"Steam sin motor", headline:"Reinicia Steam con TripleAAABatteries",
+    sub:"Steam está abierto en modo normal. Reinícialo desde aquí para que la familia pueda jugar a la vez.", action:{kind:"restart", label:"Reiniciar Steam con TripleAAABatteries"}, secondary:null, step:2};
+  if (S.steam.running) {
+    if (n) return {key:"d", tone:"ok", pill:"Todo listo", headline:"Tu familia juega a la vez",
+      sub:`${name} está activo en Steam con ${count}. Nadie tiene que esperar turno.`, action:{kind:"play", label:`Jugar a ${en[0].name}`, appid:en[0].appid}, secondary:null, step:4};
+    return {key:"d0", tone:"wait", pill:"Elige juegos", headline:"Elige qué juegos compartes",
+      sub:`${name} ya está activo. Enciende abajo los juegos que la familia comparte contigo.`, action:{kind:"focus-games", label:"Elegir juegos"}, secondary:null, step:3};
+  }
+  return {key:"e", tone:"wait", pill:"Listo cuando tú", headline:"Abre Steam con TripleAAABatteries",
+    sub: n ? `Tienes ${count}. Abre Steam desde aquí y la familia podrá jugar a la vez.` : "El motor está preparado. Abre Steam desde aquí y elige qué juegos compartes.",
+    action:{kind:"restart", label:"Abrir Steam con TripleAAABatteries"}, secondary:null, step: n ? 4 : 3};
+}
+function stamp() { const d = new Date(); return d.toTimeString().slice(0, 8); }
+function logLine(msg) { S.log.push(`${stamp()} ${msg}`); if (S.log.length > 80) S.log.shift(); }
+function seedLog() {
+  S.log = [];
+  const tag = S.platform === "linux" ? "[SLSsteam]" : "[OST]";
+  logLine(`${tag} ${engineName()} ${latest()} cargado en steamclient`);
+  logLine(`${tag} Steam build ${S.steam.build} · comprobando firmas`);
+  logLine(`${tag} Firmas OK, parches aplicados (12/12)`);
+  logLine(`${tag} FamilySharing: desbloqueo de bloqueo de biblioteca activo`);
+  logLine(`${tag} AppID 1422450 marcado como compartido`);
+  logLine(`${tag} AppID 1245620 marcado como compartido`);
+  logLine(`${tag} steam.cfg: BootStrapperInhibitAll=enable`);
+}
+
+/* ---- acciones simuladas ---- */
+let toastFn = (msg, kind) => console.log(kind, msg);
+let renderFn = () => {};
+const wait = {install:1600, update:1600, restart:1500, downgrade:3000, play:1100, apply:900, uninstall:1300};
+function act(kind, appid) {
+  if (kind === "focus-games") { const t = document.querySelector("[data-games-anchor]"); if (t) { t.scrollIntoView({behavior:"smooth", block:"start"}); const f = t.querySelector("input,button"); if (f) f.focus({preventScroll:true}); } return; }
+  if (kind === "log") { S.logOpen = !S.logOpen; paint(); return; }
+  if (S.busy) return;
+  S.busy = kind; S.busyArg = appid == null ? null : Number(appid); paint();
+  setTimeout(() => { finish(kind, S.busyArg); S.busy = null; S.busyArg = null; paint(); }, wait[kind] || 1000);
+}
+function finish(kind, appid) {
+  const e = S.engine, st = S.steam;
+  if (kind === "install" || kind === "update") {
+    e.installed = true; e.version = latest(); e.updateAvailable = false; e.compatible = true; st.engineLoaded = false;
+    logLine(`[TAAAB] ${engineName()} ${latest()} instalado`);
+    toastFn(kind === "install" ? `${engineName()} instalado` : `Motor actualizado a ${latest()}`, "ok");
+  } else if (kind === "restart") {
+    st.running = true; st.engineLoaded = true; logLine(`[TAAAB] Steam reiniciado con ${engineName()}`);
+    toastFn("Steam abierto con TripleAAABatteries", "ok");
+  } else if (kind === "downgrade") {
+    st.build = BUILD_OK; st.running = false; st.engineLoaded = false; e.compatible = true; S.freeze = true;
+    logLine(`[TAAAB] Steam cambiado a la build ${BUILD_OK}; actualizaciones bloqueadas`);
+    toastFn(`Steam vuelve a la build ${BUILD_OK}. Actualizaciones bloqueadas.`, "ok");
+  } else if (kind === "play") {
+    st.running = true; st.engineLoaded = true;
+    const g = S.games.find((x) => x.appid === appid);
+    logLine(`[TAAAB] steam://rungameid/${appid}`);
+    toastFn(`Abriendo ${g ? g.name : appid} en Steam`, "ok");
+  } else if (kind === "apply") {
+    logLine(`[TAAAB] Configuración de ${engineName()} escrita (${enabledGames().length} juegos)`);
+    toastFn("Configuración aplicada de nuevo", "ok");
+  } else if (kind === "uninstall") {
+    e.installed = false; e.version = ""; e.compatible = null; st.engineLoaded = false; S.confirmRestore = false;
+    logLine("[TAAAB] Motor desinstalado; Steam restaurado");
+    toastFn("Steam restaurado: el motor se ha quitado", "ok");
+  }
+}
+let restoreTimer = null;
+function askRestore() {
+  if (S.busy) return;
+  if (!S.confirmRestore) { S.confirmRestore = true; clearTimeout(restoreTimer); restoreTimer = setTimeout(() => { S.confirmRestore = false; paint(); }, 6000); paint(); return; }
+  clearTimeout(restoreTimer); act("uninstall");
+}
+function cells() {
+  const e = S.engine, st = S.steam;
+  return [
+    {k:"Motor instalado", on:e.installed},
+    {k:"Steam compatible", on:e.installed && e.compatible !== false},
+    {k:"Steam con motor", on:st.running && st.engineLoaded},
+    {k:"Juegos elegidos", on:enabledGames().length > 0},
+  ];
+}
+function cancelRestore() { clearTimeout(restoreTimer); S.confirmRestore = false; paint(); }
+function toggleGame(appid, on) {
+  const g = S.games.find((x) => x.appid === appid); if (!g) return;
+  g.enabled = on; logLine(`[TAAAB] AppID ${appid} ${on ? "activado" : "desactivado"}`); paint();
+}
+function setFreeze(on) { S.freeze = on; logLine(`[TAAAB] steam.cfg ${on ? "bloquea" : "permite"} actualizaciones`); toastFn(on ? "Actualizaciones de Steam bloqueadas" : "Steam podrá actualizarse solo", "ok"); paint(); }
+function addGame(raw) {
+  const v = String(raw).trim();
+  if (!/^\d{1,9}$/.test(v) || Number(v) === 0) { toastFn("Escribe un AppID numérico, por ejemplo 1086940.", "err"); return false; }
+  const id = Number(v);
+  if (S.games.some((g) => g.appid === id)) { toastFn(`El AppID ${id} ya está en la lista.`, "err"); return false; }
+  S.games.push({appid:id, name: KNOWN[id] || `App ${id}`, installed:false, family:true, enabled:true});
+  logLine(`[TAAAB] AppID ${id} añadido a mano`); toastFn(`${KNOWN[id] || `App ${id}`} añadido y activado`, "ok"); paint(); return true;
+}
+
+/* ---- escenarios del selector de demo ---- */
+function scenario(k) {
+  const e = S.engine, st = S.steam;
+  S.scenario = k; S.confirmRestore = false;
+  e.installed = true; e.version = latest(); e.updateAvailable = false; e.compatible = true; st.build = BUILD_OK;
+  if (!enabledGames().length) S.games.slice(0, 2).forEach((g) => (g.enabled = true));
+  if (k === "a") { e.installed = false; e.version = ""; e.compatible = null; st.running = false; st.engineLoaded = false; }
+  if (k === "b") { st.build = BUILD_NEW; e.compatible = false; e.updateAvailable = true; st.running = false; st.engineLoaded = false; }
+  if (k === "c") { st.running = true; st.engineLoaded = false; }
+  if (k === "d") { st.running = true; st.engineLoaded = true; }
+  if (k === "d0") { st.running = true; st.engineLoaded = true; S.games.forEach((g) => (g.enabled = false)); }
+  if (k === "e") { st.running = false; st.engineLoaded = false; }
+  paint();
+}
+const SCENARIOS = [["a","a · Sin motor"],["b","b · Steam nuevo"],["c","c · Sin cargar"],["d","d · Jugando"],["d0","d · Sin juegos"],["e","e · Cerrado"]];
+function demoPanel() {
+  const st = S.steam;
+  const chk = (id, label, on) => `<label class="demo-chk"><input type="checkbox" id="demo-${id}" data-demo="${id}"${on ? " checked" : ""}> ${label}</label>`;
+  return `<div class="demo" role="region" aria-label="Selector de estados de la demo"><span class="demo-t">Demo</span>
+  <span class="demo-seg" role="group" aria-label="Estado del hero">${SCENARIOS.map(([k, l]) => `<button type="button" id="scn-${k}" data-scn="${k}" aria-pressed="${S.scenario === k}">${l}</button>`).join("")}</span>
+  <span class="demo-row">${chk("running", "Steam abierto", st.running)}${chk("loaded", "Motor cargado", st.engineLoaded)}${chk("enabled", "Juegos activados", enabledGames().length > 0)}${chk("many", "+6 juegos", S.games.length > 6)}${chk("empty", "Sin juegos", S.games.length === 0)}${chk("problem", "Aviso extra", S.extraProblem)}${chk("windows", "Windows", S.platform === "windows")}<button type="button" id="demo-err" data-demo-err>Simular error</button></span></div>`;
+}
+function demoChange(id, on) {
+  const st = S.steam;
+  if (id === "running") { st.running = on; if (!on) st.engineLoaded = false; }
+  if (id === "loaded") { st.engineLoaded = on; if (on) st.running = true; }
+  if (id === "enabled") S.games.forEach((g, i) => (g.enabled = on && i < 2));
+  if (id === "many") S.games = on ? baseGames().concat(extraGames()) : baseGames();
+  if (id === "empty") S.games = on ? [] : baseGames();
+  if (id === "problem") S.extraProblem = on;
+  if (id === "windows") { S.platform = on ? "windows" : "linux"; if (S.engine.installed) S.engine.version = latest(); seedLog(); }
+  if (id !== "problem" && id !== "windows" && id !== "many" && id !== "empty") S.scenario = deriveHero().key;
+  if (id === "many" || id === "empty") S.filter = "";
+  paint();
+}
+
+/* ---- pintado con conservación de foco ---- */
+function paint() {
+  const a = document.activeElement, id = a && a.id;
+  const sel = a && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+  S.scenario = deriveHero().key;
+  renderFn();
+  if (id) { const n = document.getElementById(id); if (n) { n.focus({preventScroll:true}); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch (_) {} } }
+}
+function boot(render, toast) {
+  renderFn = render; toastFn = toast; seedLog();
+  document.addEventListener("click", (ev) => {
+    const t = ev.target.closest("[data-act],[data-scn],[data-restore],[data-restore-cancel],[data-demo-err]");
+    if (!t || t.disabled) return;
+    if (t.dataset.scn) return scenario(t.dataset.scn);
+    if (t.hasAttribute("data-restore")) return askRestore();
+    if (t.hasAttribute("data-restore-cancel")) return cancelRestore();
+    if (t.hasAttribute("data-demo-err")) return toastFn("No se pudo reiniciar Steam: se agotó el tiempo de espera (30 s).", "err");
+    act(t.dataset.act, t.dataset.appid);
+  });
+  document.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.dataset.game) toggleGame(Number(t.dataset.game), t.checked);
+    else if (t.hasAttribute("data-freeze")) setFreeze(t.checked);
+    else if (t.dataset.demo) demoChange(t.dataset.demo, t.checked);
+  });
+  document.addEventListener("input", (ev) => { if (ev.target.hasAttribute("data-filter")) { S.filter = ev.target.value; paint(); } });
+  document.addEventListener("submit", (ev) => {
+    const f = ev.target; if (!f.hasAttribute("data-add")) return; ev.preventDefault();
+    const inp = f.querySelector("input"); if (addGame(inp.value)) { const n = document.getElementById(inp.id); if (n) n.value = ""; }
+  });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && S.logOpen) { S.logOpen = false; paint(); } });
+  const q = new URLSearchParams(location.search);
+  if (q.get("many")) S.games = baseGames().concat(extraGames());
+  if (q.get("problem")) S.extraProblem = true;
+  if (q.get("log")) S.logOpen = true;
+  if (q.get("s")) scenario(q.get("s")); else paint();
+}
+/* ===== fin del núcleo (?s=a|b|c|d|d0|e, &many=1, &problem=1, &log=1 para capturas) ===== */
+
+const WINS = [
+  {id:"main", label:"estado", glyph:"[⚡]", title:"triple<b>AAA</b>batteries.exe"},
+  {id:"games", label:"juegos", glyph:"{▶}", title:"juegos — biblioteca familiar"},
+  {id:"env", label:"entorno", glyph:":: ", title:"entorno — sysinfo"},
+  {id:"set", label:"ajustes", glyph:"[≡]", title:"ajustes — panel de control"},
+  {id:"log", label:"registro", glyph:">_ ", title:"registro — tail -f motor.log"},
+];
+const open = {main:true, games:true, env:true, set:true};
+let menuOpen = false;
+const BAT = '<svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true" fill="none" stroke="currentColor"><rect x=".5" y="3.5" width="4" height="10"/><rect x="6" y="3.5" width="4" height="10"/><rect x="11.5" y="3.5" width="4" height="10"/><path d="M1.5 1.5h2M7 1.5h2M12.5 1.5h2"/><path d="M1.5 9h2M7 7h2M12.5 5h2" stroke-width="3"/></svg>';
+const bar = (k, a) => (isBusy(k, a) ? '<span class="bar" aria-hidden="true"></span>' : "");
+const isOpen = (id) => (id === "log" ? S.logOpen : open[id]);
+function win(id, body, extra = "") {
+  const w = WINS.find((x) => x.id === id);
+  return `<section class="win${extra}" id="w-${id}" aria-label="${w.label}" ${isOpen(id) ? "" : "hidden"}><div class="tb"><span class="t">${w.title}</span><span class="wc"><button type="button" id="min-${id}" data-min="${id}" aria-label="Minimizar ${w.label}">_</button><button type="button" class="x" id="x-${id}" data-min="${id}" aria-label="Cerrar ${w.label}">×</button></span></div>${body}</section>`;
+}
+function hb(a, cls) {
+  if (!a) return "";
+  return `<button type="button" id="hero-${cls}" class="btn ${cls}" data-act="${a.kind}"${a.appid ? ` data-appid="${a.appid}"` : ""}${dis()}>${bar(a.kind, a.appid)}${h(btnLabel(a.kind, a.label, a.appid))}</button>`;
+}
+function grow(g, i) {
+  return `<li class="gr${g.enabled ? " on" : ""}"><span class="pid" aria-hidden="true">${String(i + 1).padStart(2, "0")}</span>
+    <div style="min-width:0"><div class="nm">${h(g.name)}</div><div class="meta"><span>appid=${g.appid}</span><span class="w" data-t="${gameTone(g)}">${gameWord(g)}</span></div></div>
+    ${g.enabled ? `<button type="button" id="play-${g.appid}" class="btn sm sec pl" data-act="play" data-appid="${g.appid}"${dis()}>${bar("play", g.appid)}${h(btnLabel("play", "▶ Jugar", g.appid))}</button>` : "<span></span>"}
+    <input type="checkbox" role="switch" class="sw" id="g-${g.appid}" data-game="${g.appid}" aria-label="Compartir ${h(g.name)}"${g.enabled ? " checked" : ""}></li>`;
+}
+function render() {
+  const hero = deriveHero(), probs = problems(), list = visibleGames(), e = S.engine, c = cells(), n = enabledGames().length;
+  const hhmm = new Date().toTimeString().slice(0, 5);
+  const main = `<div class="hero" data-tone="${hero.tone}">
+      <p class="prompt"><span>familia@steam</span>:<em>~</em>$ taaab status --${S.platform}</p>
+      <h1>${h(hero.headline).replace("TripleAAABatteries", "Triple<wbr>AAA<wbr>Batteries")}<span class="cur" aria-hidden="true"></span></h1>
+      <p class="sub">${h(hero.sub)}</p>
+      <div class="acts">${hb(hero.action, "primary")}${hb(hero.secondary, "sec")}</div>
+      <div class="meter" aria-label="Preparación: ${c.filter((x) => x.on).length} de 4"><span class="cells" aria-hidden="true">${c.map((x) => `<i class="${x.on ? "on" : ""}"></i>`).join("")}</span><span class="tip" aria-hidden="true"></span>${c.map((x) => `<span class="lab${x.on ? " on" : ""}">${x.on ? "■" : "□"} ${x.k.toLowerCase()}</span>`).join("")}</div>
+    </div>${probs.length ? `<div class="wb" style="padding-top:0" aria-label="Problemas">${probs.map((p) => `<div class="prob" role="alert"><b>[!]</b><span>${h(p)}</span></div>`).join("")}</div>` : ""}`;
+  const games = `${showFilter() ? `<div class="gtools"><input id="filter" class="in" data-filter type="search" placeholder="grep nombre o appid…" aria-label="Filtrar juegos" value="${h(S.filter)}"></div>` : ""}
+    ${S.games.length === 0 ? `<p class="empty"><b>0 juegos.</b> Instala en Steam algo que te preste la familia o añádelo por AppID.</p>` : list.length === 0 ? `<p class="empty"><b>sin coincidencias</b> para «${h(S.filter)}».</p>` : `<ul class="gl">${list.map(grow).join("")}</ul>`}
+    <form class="add" data-add><label for="add-id">Añadir juego por AppID</label><input id="add-id" class="in" inputmode="numeric" placeholder="1086940" autocomplete="off"><button class="btn sm" type="submit">Añadir</button></form>`;
+  const env = `<div class="wb"><table class="kv"><tbody>${envRows().map((r) => `<tr><th scope="row">${r.k}</th><td>${h(r.v)} <span class="st" data-tone="${r.tone}">${h(r.note)}</span></td></tr>`).join("")}
+    <tr><th scope="row">Juegos</th><td>${n} activados · ${S.games.length} en total</td></tr></tbody></table></div>`;
+  const set = `<div class="wb">
+    <div class="opt"><div class="row"><div><h3><label for="freeze">Bloquear actualizaciones de Steam</label></h3><p>Escribe <code>steam.cfg</code> para que Steam no salte a una build no soportada.</p></div><input type="checkbox" role="switch" class="sw" id="freeze" data-freeze${S.freeze ? " checked" : ""}></div></div>
+    <div class="opt"><h3>Motor</h3><p>${e.installed ? `<code>${engineName()} ${h(e.version)}</code>${e.updateAvailable ? ` · disponible <code>${latest()}</code>` : " · al día"}` : `<code>${engineName()}</code> no instalado`}</p>
+      <div class="bb">${e.installed ? `<button type="button" id="apply" class="btn sm sec" data-act="apply"${dis()}>${bar("apply")}${btnLabel("apply", "Aplicar de nuevo")}</button><button type="button" id="upd" class="btn sm sec" data-act="update"${dis()}>${bar("update")}${btnLabel("update", "Actualizar motor")}</button>` : `<button type="button" id="inst" class="btn sm" data-act="install"${dis()}>${bar("install")}${btnLabel("install", "Instalar motor")}</button>`}</div></div>
+    <div class="opt"><h3>Usar Steam compatible</h3><p>Vuelve a la build <code>${BUILD_OK}</code>. Puede tardar unos minutos.</p><button type="button" id="dg" class="btn sm sec" data-act="downgrade"${dis()}>${bar("downgrade")}${btnLabel("downgrade", "Cambiar a la versión compatible")}</button></div>
+    <div class="opt"><h3>Restaurar Steam</h3><p>${S.confirmRestore ? "Se quitará el motor y Steam volverá a su estado original. ¿Confirmas?" : "Quita el motor y deja Steam como estaba."}</p>
+      <div class="bb"><button type="button" id="restore" class="btn sm mag${S.confirmRestore ? " armed" : ""}" data-restore${dis()}>${bar("uninstall")}${btnLabel("uninstall", S.confirmRestore ? "Sí, restaurar Steam" : "Restaurar Steam")}</button>${S.confirmRestore && !S.busy ? `<button type="button" id="restore-no" class="btn sm sec" data-restore-cancel>Cancelar</button>` : ""}</div></div></div>`;
+  const logHtml = S.log.map((l) => { const m = l.match(/^(\S+) (\[[^\]]+\])?(.*)$/); return m ? `<span class="ts">${h(m[1])}</span> <span class="tg">${h(m[2] || "")}</span>${h(m[3])}` : h(l); }).join("\n");
+  document.getElementById("app").innerHTML = `<div class="os">${demoPanel()}
+  <main class="desk">
+    <nav class="icons" aria-label="Iconos del escritorio">${WINS.map((w) => `<button type="button" class="ico" id="ico-${w.id}" data-win="${w.id}" aria-pressed="${isOpen(w.id)}"><span class="g" aria-hidden="true">${w.glyph}</span>${w.label}</button>`).join("")}</nav>
+    <div class="grid">
+      <div class="col">${win("main", main)}${win("games", games)}</div>
+      <div class="col" data-games-anchor-alt>${win("env", env)}${win("set", set)}</div>
+    </div>
+    <footer class="fine"><span>Motor: SLSsteam (Linux) / OpenSteamTool (Windows) · proyecto independiente, no afiliado a Valve</span><span>v${S.appVersion} · ${S.platform}</span></footer>
+    ${win("log", `<pre>${logHtml}</pre>`, " term")}
+  </main>
+  <nav class="task" aria-label="Barra de tareas">
+    <button type="button" class="start" id="start" aria-expanded="${menuOpen}" aria-controls="menu">${BAT}AAA</button>
+    ${WINS.map((w) => `<button type="button" class="tapp" id="t-${w.id}" data-win="${w.id}" aria-pressed="${isOpen(w.id)}"><span aria-hidden="true">${w.glyph.trim()}</span><span class="l">${w.label}</span></button>`).join("")}
+    <span class="tray"><span class="pill" data-tone="${hero.tone}">${h(hero.pill)}</span><span class="clk">${hhmm}</span></span>
+  </nav>
+  <div class="menu" id="menu" ${menuOpen ? "" : "hidden"}><div class="mh">${BAT} TripleAAABatteries</div>
+    <ul>${WINS.map((w) => `<li><button type="button" id="m-${w.id}" data-win="${w.id}">${w.glyph} ${w.label}</button></li>`).join("")}
+      <li><button type="button" id="m-act" data-act="${hero.action.kind}"${hero.action.appid ? ` data-appid="${hero.action.appid}"` : ""}${dis()}>▶ ${h(hero.action.label)}</button></li></ul>
+    <div class="ft">Familia de Steam · juego simultáneo<br>no afiliado a Valve</div></div></div>`;
+  const gw = document.getElementById("w-games"); if (gw) gw.setAttribute("data-games-anchor", "");
+}
+function toast(msg, kind) {
+  const t = document.createElement("div"); t.className = `toast ${kind}`;
+  t.innerHTML = `<div class="tt">${kind === "err" ? "error" : "ok"}</div><div class="tm"></div>`; t.querySelector(".tm").textContent = msg;
+  if (kind === "err") t.setAttribute("role", "alert");
+  document.getElementById("toasts").appendChild(t); setTimeout(() => t.remove(), 4200);
+}
+document.addEventListener("click", (ev) => {
+  const w = ev.target.closest("[data-win]"), m = ev.target.closest("[data-min]"), st = ev.target.closest("#start");
+  if (st) { menuOpen = !menuOpen; paint(); return; }
+  if (w) { const id = w.dataset.win; if (id === "log") S.logOpen = !S.logOpen; else open[id] = !open[id]; menuOpen = false; paint(); return; }
+  if (m) { const id = m.dataset.min; if (id === "log") S.logOpen = false; else open[id] = false; paint(); return; }
+  if (menuOpen && !ev.target.closest("#menu")) { menuOpen = false; paint(); }
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && menuOpen) { menuOpen = false; paint(); } });
+boot(render, toast);
+</script>
+</body>
+</html>

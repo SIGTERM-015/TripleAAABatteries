@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Test
+        run: go test ./...
+      - name: Build
+        run: |
+          mkdir -p dist
+          GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/TripleAAABatteries-linux-amd64 .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/TripleAAABatteries-windows-amd64.exe .
+      - name: Check version string
+        run: |
+          want="TripleAAABatteries ${GITHUB_REF_NAME#v}"
+          got="$(./dist/TripleAAABatteries-linux-amd64 --version)"
+          if [ "$got" != "$want" ]; then echo "binary reports '$got', tag expects '$want'"; exit 1; fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/TripleAAABatteries-linux-amd64
+            dist/TripleAAABatteries-windows-amd64.exe
+          fail_on_unmatched_files: true
